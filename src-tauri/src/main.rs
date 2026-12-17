@@ -79,9 +79,21 @@ async fn install(
     yaml: String,
     twig: String,
     css: String,
+    host: Option<String>,
+    replace: Option<bool>,
 ) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        project::export_component(&root, &theme, &slug, &yaml, &twig, &css)
+    tauri::async_runtime::spawn_blocking(move || match host.as_deref() {
+        Some(host) if !host.is_empty() => remote::write_remote(
+            host,
+            &root,
+            &theme,
+            &slug,
+            &yaml,
+            &twig,
+            &css,
+            replace.unwrap_or(false),
+        ),
+        _ => project::export_component(&root, &theme, &slug, &yaml, &twig, &css),
     })
     .await
     .map_err(|e| e.to_string())?

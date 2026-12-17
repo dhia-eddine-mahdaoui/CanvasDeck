@@ -25,6 +25,7 @@ import {
   Check,
   ChevronRight,
   Download,
+  Upload,
   Sparkles,
   Monitor,
   Boxes,
@@ -69,6 +70,7 @@ const icons = {
   Check,
   ChevronRight,
   Download,
+  Upload,
   Sparkles,
   Monitor,
   Boxes,
@@ -560,7 +562,7 @@ function connect(existing, attach = false, sshFirst = false) {
  <div id="local" ${blank || sshFirst ? 'hidden' : ''}>${input('path', 'Absolute path to a Drupal root, theme or empty folder')}${button('browse', 'Choose folder', '', 'folder-open')}</div>
  <div id="ssh" ${sshFirst ? '' : 'hidden'}><div class="row">${input('host', 'Host, alias or user@host:port', '', 'placeholder="deploy@example.org:2222"')}${button('hosts', 'Saved hosts', 'outline', 'server')}</div>
  <div class="row" id="aliases"></div>
- <div class="row">${button('browseSSH', 'Browse home', 'primary', 'folder-open')}<small>Read only · trusted hosts with key access and Python 3</small></div>
+ <div class="row">${button('browseSSH', 'Browse home', 'primary', 'folder-open')}<small>Edits components on the server · trusted hosts with key access and Python 3</small></div>
  <div id="browser"></div>
  <details><summary>Enter a path manually</summary><div class="row">${input('remote', 'Absolute project path', '', 'placeholder="/var/www/site"')}${button('goPath', 'Go', 'outline')}</div></details></div>
  <p id="err" role="status" class="error"></p><div class="row">${button('cancel', 'Cancel')}${button('open', sshFirst ? 'Open this folder' : blank ? 'Create project' : 'Open workspace', 'primary')}</div></div>`)
@@ -657,7 +659,9 @@ function library() {
   const all = [
     ...p.drafts.map((draft) => ({ draft, source: 'Draft' })),
     ...(scan?.themes || []).flatMap((t) =>
-      t.components.map((c) => ({ draft: c, source: t.name, theme: t.path })),
+      t.components
+        .filter((c) => !p.drafts.some((x) => x.server === c.path))
+        .map((c) => ({ draft: c, source: t.name, theme: t.path })),
     ),
   ]
   shell(
@@ -677,13 +681,19 @@ function library() {
           (!$('filter').value || s === $('filter').value),
       )
     $('results').innerHTML = rows.length
-      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined ? 'Edit' : 'Open as draft', 'outline')}</td></tr>`).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined || p.host ? 'Edit' : 'Open as draft', 'outline')}</td></tr>`).join('')}</tbody></table>`
       : `<div class="empty"><h3>${all.length ? 'No matching components' : 'No components yet'}</h3><p>${!p.root || scan ? 'Add a component or import existing markup.' : 'Reconnect to see components on disk.'}</p></div>`
     rows.forEach(([, s, i]) =>
       on('edit' + i, () => {
         const { draft, theme } = all[i]
         if (theme === undefined) edit(draft)
-        else addDraft({ ...draft, slug: draft.name + '-copy', theme })
+        else if (p.host) {
+          // SSH components are edited in place and saved back to the server.
+          const server = draft.path
+          const open = p.drafts.find((x) => x.server === server)
+          if (open) edit(open)
+          else addDraft({ ...draft, slug: draft.name, theme, server })
+        } else addDraft({ ...draft, slug: draft.name + '-copy', theme })
       }),
     )
   }
@@ -886,8 +896,10 @@ function create() {
     }
   })
 }
+// The scanned themes let previews resolve includes and load theme CSS.
+const themeContext = (c) => ({ themes: scan?.themes || [], theme: c.theme })
 function issues() {
-  const errors = validate(d)
+  const errors = validate(d, themeContext(d))
   if (!/^[a-z][a-z0-9_-]{0,79}$/.test(d.slug))
     errors.push('Use a lowercase machine name starting with a letter.')
   for (const f of fields(d))
@@ -896,7 +908,7 @@ function issues() {
   return errors
 }
 function previewSource(component, values) {
-  return render(component, values, locale)
+  return render(component, values, locale, themeContext(component))
 }
 function compare() {
   modal(`<div class="row"><h2>Compare versions</h2>${button('cancel', 'Close')}</div>
@@ -929,6 +941,7 @@ function repaint() {
     ? errors.map((e) => `<p class="error">${esc(e)}</p>`).join('')
     : '<span class="badge">Local checks passed</span>'
   $('export').disabled = errors.length > 0
+  if ($('saveServer')) $('saveServer').disabled = errors.length > 0
 }
 function edit(c, section = 'Inputs') {
   d = c
@@ -994,12 +1007,16 @@ function edit(c, section = 'Inputs') {
  )}</div>
  <div class="viewport"><iframe sandbox="" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
     button('back', 'Components', '', 'arrow-left') +
-      button('export', 'Export component', 'primary', 'download'),
+      (p.host && d.server
+        ? button('export', 'Export as new', '', 'download') +
+          button('saveServer', 'Save to server', 'primary', 'upload')
+        : button('export', 'Export component', 'primary', 'download')),
     sidebar,
   )
   on('back', library)
   on('configure', settings)
   on('export', exportDialog)
+  on('saveServer', saveToServer)
   on('compare', compare)
   on('siteCheck', () => {
     const slug = d.installed || d.name
@@ -1027,6 +1044,7 @@ function edit(c, section = 'Inputs') {
     copy.slug += '-copy'
     copy.name += ' copy'
     copy.id = crypto.randomUUID()
+    delete copy.server
     p.drafts.unshift(copy)
     save()
     edit(copy)
@@ -1149,8 +1167,8 @@ function edit(c, section = 'Inputs') {
   repaint()
 }
 function exportDialog() {
-  const themes = p.host ? [] : scan?.themes || []
-  modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ['@', 'Choose another local folder']], d.theme)}
+  const themes = scan?.themes || []
+  modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ...(p.host ? [] : [['@', 'Choose another local folder']])], d.theme)}
  <p class="path">components/${esc(d.slug)}/</p><p>Creates .component.yml, .twig and .css files. Existing components are never overwritten. Review any imported code before installation.</p>
  <p>Preview values stay in the project. Use “Use values as examples” to include them in YAML.</p>
  <div class="row">${button('cancel', 'Cancel')}${button('write', 'Write new files', 'primary')}</div><p id="err" class="error"></p></div>`)
@@ -1166,10 +1184,18 @@ function exportDialog() {
         yaml: d.yaml,
         twig: d.twig,
         css: d.css,
+        host: choice === '@' ? '' : p.host || '',
       })
       $('modal').close()
       toast('Created ' + result)
-      if (!p.host && root === p.root) {
+      if (p.host && choice !== '@') {
+        d.theme = choice
+        d.server = result
+        d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
+        await save()
+        await refresh()
+        edit(d, tab)
+      } else if (!p.host && root === p.root) {
         delete d.path
         d.installed = d.slug
         d.theme = choice === '@' ? '' : choice
@@ -1178,6 +1204,37 @@ function exportDialog() {
         edit(d, tab)
       }
     } catch (e) {
+      $('err').textContent = describe(e)
+    }
+  })
+}
+function saveToServer() {
+  const slug = d.server.split('/').pop()
+  modal(`<div class="stack"><h2>Save to server</h2><p>Replace this component’s files on <b>${esc(p.host)}</b>?</p>
+ <p class="path">${esc(p.root + '/' + d.server)}/${esc(slug)}.component.yml, .twig${d.css || d.original?.css ? ', .css' : ''}</p>
+ <p>The server copy is overwritten. Clear Drupal’s cache to see the change on the site.</p>
+ <div class="row">${button('cancel', 'Cancel')}${button('write', 'Save to server', 'primary', 'upload')}</div><p id="err" class="error"></p></div>`)
+  on('write', async () => {
+    try {
+      $('write').disabled = true
+      await invoke('install', {
+        root: p.root,
+        theme: d.server,
+        slug,
+        yaml: d.yaml,
+        twig: d.twig,
+        css: d.css,
+        host: p.host,
+        replace: true,
+      })
+      $('modal').close()
+      d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
+      await save()
+      toast('Saved to ' + p.host)
+      await refresh()
+      if (view === 'Edit') edit(d, tab)
+    } catch (e) {
+      $('write').disabled = false
       $('err').textContent = describe(e)
     }
   })

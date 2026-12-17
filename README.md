@@ -26,7 +26,7 @@ Use **Ctrl+B** or the sidebar toggle to switch between labels and icons. This pr
 
 Choose **Browse SSH** and enter a trusted SSH alias or `user@host:port`. The username and port are optional. **Saved hosts** shows prior project hosts and explicit aliases from the main OpenSSH config. Choose an alias or press Enter in the host field to browse home. Navigate with folders, breadcrumbs and Up. Select **Open this folder** when you reach the Drupal root or theme. The manual path field is optional.
 
-Browsing lists up to 300 directories and relevant filenames per folder. Hidden entries and symlinks are omitted. Drupal markers are hints. Remote browsing needs a known host key, non-interactive SSH access and Python 3. There is no password prompt. The connection is read-only.
+Browsing lists up to 300 directories and relevant filenames per folder. Hidden entries and symlinks are omitted. Drupal markers are hints. Remote browsing needs a known host key, non-interactive SSH access and Python 3. There is no password prompt. Browsing never changes files.
 
 ### Set up MCP
 
@@ -38,7 +38,8 @@ Run `npm run test:connections` with Chrome to exercise navigation against a simu
 
 - Local discovery reads theme definitions, SDC manifests, Twig, CSS, exported field YAML and CSS custom property names. It skips links, hidden folders, uploads, core and common dependency folders. IDs and fields come from disk and may differ from active Drupal configuration.
 - DDEV and Docksal use the selected local checkout. The optional status check invokes `ddev drush`, `fin drush` or `php vendor/bin/drush` from the project root. The matching CLI must be reachable from Windows. Discovery does not start containers.
-- SSH is read-only. Use a trusted OpenSSH host or alias with a known host key and non-interactive authentication. The remote host needs Python 3 on a Unix-like system. SSH imports can be exported to a local folder.
+- SSH projects are edited in place. Opening a theme component edits that component, and **Save to server** replaces its `.component.yml`, `.twig` and `.css` atomically, keeping file permissions. **Export as new** writes a new component into a theme on the server and never overwrites. Use a trusted OpenSSH host or alias with a known host key and non-interactive authentication. The remote host needs Python 3 on a Unix-like system. Clear Drupal's cache to see saved changes on the site.
+- Previews use the component's theme: the global CSS from its `libraries` (with fonts and CSS images inlined), and `{% include %}`/`{% embed %}` of theme files such as `themes/custom/<theme>/…`, `@<theme>/…` and `<theme>:<component>`. Slots show labelled placeholders. Functions a theme or module defines in PHP render nothing, so content that only Drupal provides (for example slides loaded from site data) is not shown.
 - Local checks cover simple prop schemas, examples and Twig compilation. Only the installed site can confirm Canvas availability. Preview uses Twig.js in a restricted rendering workflow. Drupal filters, nested components, media, external assets and attached libraries may differ or be unavailable. Review imported or generated code before using it. Use trusted projects and templates.
 - Figma import approximates text, fills and frame layout. It accepts node JSON or a selection URL with `FIGMA_TOKEN`. Image assets and effects are omitted.
 

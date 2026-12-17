@@ -354,19 +354,145 @@ const functions = {
   url: () => '#',
   file_url: (v) => v ?? '',
   link: (text) => text ?? '',
+  // Twig Tweak: site content is unavailable, so these render placeholders.
+  drupal_title: () => 'Page title',
+  drupal_url: () => '#',
+  drupal_link: (text) => text ?? '',
+  drupal_menu: () => '',
+  drupal_block: () => '',
+  drupal_region: () => '',
+  drupal_entity: () => '',
+  drupal_entity_form: () => '',
+  drupal_field: () => '',
+  drupal_view: () => '',
+  drupal_view_result: () => [],
+  drupal_image: () => '',
+  drupal_token: () => '',
+  drupal_config: () => null,
+  drupal_dump: () => '',
+  drupal_messages: () => '',
+  drupal_breadcrumb: () => '',
+  drupal_breakpoint: () => '',
+  drupal_contextual_links: () => '',
 }
 for (const [name, fn] of Object.entries(functions))
   Twig.extendFunction(name, fn)
 
-function compile(source) {
-  return Twig.twig({
-    data: drupalSource(source),
+// Includes, embeds and source() resolve against the scanned theme files:
+// `themes/custom/drp/x.svg`, `@drp/x.html.twig`, `drp:card` and paths
+// relative to the theme. Each resolved file is registered once under an ID
+// derived from its name and content; anything unresolved renders as nothing.
+const registered = new Map()
+const hash = (s) => {
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i)
+  return (h >>> 0).toString(36)
+}
+function resolveTemplate(name, themes = [], current) {
+  name = String(name).replace(/^\/+/, '')
+  const byId = (id) => themes.find((t) => t.id === id)
+  const file = (t, rel) => t?.files?.[rel]
+  let m
+  if ((m = name.match(/^([a-z0-9_]+):([a-z0-9_-]+)$/i))) {
+    const c = byId(m[1])?.components?.find((x) => x.name === m[2])
+    return c?.twig
+  }
+  if ((m = name.match(/^@([a-z0-9_]+)\/(.+)$/i))) {
+    const t = byId(m[1])
+    return file(t, 'templates/' + m[2]) ?? file(t, m[2])
+  }
+  if ((m = name.match(/(?:^|\/)themes\/(?:[^/]+\/)*?([a-z0-9_]+)\/(.+)$/i))) {
+    for (const t of themes)
+      if (t.id === m[1] || t.path?.split('/').pop() === m[1]) {
+        const found = file(t, m[2])
+        if (found !== undefined) return found
+      }
+  }
+  const own = themes.find((t) => t.path === current)
+  return file(own, name) ?? file(own, 'templates/' + name)
+}
+function registerTemplate(name, context) {
+  const source = resolveTemplate(name, context.themes, context.theme)
+  const id = '__canvasdeck_tpl_' + hash(name + '\0' + (source ?? ''))
+  if (!registered.has(id)) {
+    // Registered before compiling so a template that includes itself ends.
+    registered.set(id, source ?? '')
+    try {
+      compileInclude(id, name, source, context)
+    } catch (e) {
+      registered.delete(id)
+      throw new Error(name + ': ' + e.message)
+    }
+  }
+  return id
+}
+function compileInclude(id, name, source, context) {
+  Twig.twig({
+    id,
+    data:
+      source === undefined
+        ? ''
+        : /\.svg$/i.test(name)
+          ? source
+              .replace(/<\?xml[^>]*>/, '')
+              .replace(/{[{%#]/g, (s) => `{{ '${s}' }}`)
+          : prepare(source, context),
     autoescape: true,
     rethrow: true,
-    allowInlineIncludes: false,
+    allowInlineIncludes: true,
   })
 }
-export function validate(c) {
+const quoted = /^\s*(["'])((?:\\.|(?!\1).)*)\1/
+function rewriteIncludes(code, context) {
+  // Tags: include/embed/extends/import/from followed by a literal name.
+  const tag = code.match(/^(\s*-?\s*)(include|embed|extends|import|from)(\s+)/)
+  if (tag) {
+    let rest = code.slice(tag[0].length)
+    const lit = rest.match(quoted)
+    if (lit) {
+      const id = registerTemplate(lit[2], context)
+      rest = `'${id}'` + rest.slice(lit[0].length)
+      // Twig allows `only` without `with`; twig.js does not.
+      if (tag[2] === 'include' && /^\s*'[^']*'(\s+ignore missing)?\s+only\s*-?\s*$/.test(rest))
+        rest = rest.replace(/\s+only(\s*-?\s*)$/, ' with {} only$1')
+      code = tag[0] + rest
+    }
+  }
+  // Functions: include('name', ...) and source('name').
+  return code.replace(
+    /\b(include|source)\(\s*(["'])((?:\\.|(?!\2).)*)\2/g,
+    (_, fn, q, name) =>
+      `__canvasdeck_${fn}('${registerTemplate(name, context)}'`,
+  )
+}
+function prepare(source, context = {}) {
+  return drupalSource(source).replace(
+    /{%([\s\S]*?)%}|{{([\s\S]*?)}}/g,
+    (m, block, expr) =>
+      block !== undefined
+        ? '{%' + rewriteIncludes(block, context) + '%}'
+        : '{{' + rewriteIncludes(expr, context) + '}}',
+  )
+}
+Twig.extendFunction('__canvasdeck_include', (id, vars = {}, withContext = true) =>
+  markup(
+    Twig.twig({ ref: id }).render({
+      ...(withContext === false ? {} : scope),
+      ...Object.fromEntries(pairs(vars)),
+    }),
+  ),
+)
+Twig.extendFunction('__canvasdeck_source', (id) => markup(registered.get(id) ?? ''))
+
+function compile(source, context = {}) {
+  return Twig.twig({
+    data: prepare(source, context),
+    autoescape: true,
+    rethrow: true,
+    allowInlineIncludes: true,
+  })
+}
+export function validate(c, context = {}) {
   const issues = []
   try {
     const doc = parse(c.yaml),
@@ -378,7 +504,8 @@ export function validate(c) {
       !defs ||
       typeof defs !== 'object' ||
       Array.isArray(defs) ||
-      !Object.keys(defs).length
+      // A slot-only container (props: {properties: {}} plus slots) is valid.
+      (!Object.keys(defs).length && !doc?.slots)
     )
       issues.push('Define props as an object with editable properties.')
     if (props?.required !== undefined && !Array.isArray(props.required))
@@ -419,7 +546,7 @@ export function validate(c) {
   if (!c.twig?.trim()) issues.push('Add Twig markup.')
   else
     try {
-      compile(c.twig)
+      compile(c.twig, context)
     } catch (e) {
       issues.push('Twig: ' + e.message)
     }
@@ -712,20 +839,62 @@ export function fromFigma(json, name) {
   const twig = visit(root)
   return component(name, fields, twig, css.join('\n'))
 }
-export function render(c, values = {}, lang = 'en') {
+// Global stylesheets of the component's theme (from its info.yml libraries).
+const stubsUsed = new Set()
+const themeCss = (context) =>
+  context.themes?.find((t) => t.path === context.theme)?.css || ''
+export function render(c, values = {}, lang = 'en', context = {}) {
   const ar = /^ar/i.test(lang)
-  const template = compile(c.twig)
-  scope = {
+  const template = compile(c.twig, context)
+  let doc0 = {}
+  try {
+    doc0 = parse(c.yaml) || {}
+  } catch {}
+  const defs = doc0.props?.properties || {}
+  const vars = {
     attributes: new Attribute(),
+    // Slots render as labelled placeholders so containers are visible.
+    ...Object.fromEntries(
+      Object.entries(doc0.slots || {}).map(([k, s]) => [
+        k,
+        markup(
+          `<div style="border:2px dashed #94a3b8;border-radius:8px;padding:16px;color:#64748b;font:14px system-ui;text-align:center">${escapeHtml(s?.title || pretty(k))} slot</div>`,
+        ),
+      ]),
+    ),
     ...Object.fromEntries(parseFields(c.yaml).map((p) => [p.key, p.value])),
     ...values,
   }
+  // Drupal Canvas passes formatted-text props as markup, not escaped text.
+  for (const [k, def] of Object.entries(defs))
+    if (def?.contentMediaType === 'text/html' && typeof vars[k] === 'string')
+      vars[k] = markup(vars[k])
   let html
-  try {
-    html = template.render(scope)
-  } finally {
-    scope = {}
+  stubsUsed.clear()
+  // Functions and filters a theme defines in PHP cannot run here: stand in
+  // with functions that return nothing and filters that pass values through.
+  for (let attempt = 0; ; attempt++) {
+    scope = vars
+    try {
+      html = template.render(vars)
+      break
+    } catch (e) {
+      const m = String(e.message).match(
+        /^(\w+) function does not exist|^Unable to find filter (\w+)/,
+      )
+      if (!m || attempt > 30) throw e
+      const name = m[1] || m[2]
+      if (m[1])
+        Twig.extendFunction(name, () => (stubsUsed.add(name), null))
+      else Twig.extendFilter(name, (v) => (stubsUsed.add(name), v))
+    } finally {
+      scope = {}
+    }
   }
+  const used = [...stubsUsed]
+  stubsUsed.clear()
+  if (!html.replace(/<!--[\s\S]*?-->/g, '').trim())
+    html = `<div style="font:14px/1.5 system-ui;color:#64748b;border:1px dashed #cbd5e1;border-radius:8px;padding:24px;text-align:center">This component rendered no markup with the current values.${used.length ? ` It reads site data through ${used.map((n) => '<code>' + escapeHtml(n) + '</code>').join(', ')}, which only Drupal can provide.` : ''}</div>`
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc
     .querySelectorAll(
@@ -743,6 +912,6 @@ export function render(c, values = {}, lang = 'en') {
       )
         el.removeAttribute(attr.name)
     }
-  return `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'"><style>body{margin:0;padding:24px;font:16px/1.5 system-ui;overflow-wrap:anywhere}body>*{margin-inline:auto}img:not([src]){visibility:hidden}
-${c.css.replace(/</g, '\\3c ')}</style></head><body>${doc.body.innerHTML}</body></html>`
+  return `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'"><style>@layer canvasdeck-preview{body{margin:0;padding:24px;font:16px/1.5 system-ui;overflow-wrap:anywhere}body>*{margin-inline:auto}}img:not([src]){visibility:hidden}
+${(themeCss(context) + '\n' + c.css).replace(/</g, '\\3c ')}</style></head><body>${doc.body.innerHTML}</body></html>`
 }

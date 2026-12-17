@@ -200,14 +200,7 @@ pub fn discover(root: &str) -> Result<Value, String> {
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-pub fn export_component(
-    root: &str,
-    theme: &str,
-    slug: &str,
-    yaml: &str,
-    twig: &str,
-    css: &str,
-) -> Result<String, String> {
+pub(crate) fn check_component(slug: &str, yaml: &str) -> Result<(), String> {
     if slug.len() > 80
         || !slug.starts_with(|c: char| c.is_ascii_lowercase())
         || !slug
@@ -224,6 +217,18 @@ pub fn export_component(
     if !doc.is_mapping() {
         return Err("Component YAML must be a mapping".into());
     }
+    Ok(())
+}
+
+pub fn export_component(
+    root: &str,
+    theme: &str,
+    slug: &str,
+    yaml: &str,
+    twig: &str,
+    css: &str,
+) -> Result<String, String> {
+    check_component(slug, yaml)?;
     let base = workspace(root)?;
     let mut dir = base.clone();
     if !theme.is_empty() {
