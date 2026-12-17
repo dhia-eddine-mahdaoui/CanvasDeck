@@ -1,0 +1,7 @@
+name: Field Notes
+type: theme
+description: An editorial theme for audio stories.
+base theme: false
+core_version_requirement: ^11
+regions:
+  content: Content

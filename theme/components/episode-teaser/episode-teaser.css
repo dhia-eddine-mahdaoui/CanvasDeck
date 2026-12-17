@@ -1,0 +1,53 @@
+.episode-teaser {
+  display: flex;
+  align-items: center;
+  gap: clamp(.875rem, 4%, 1.75rem);
+  padding: 1rem;
+  background: #faf8f0;
+  color: #143934;
+  border: 1px solid #deded2;
+  border-radius: 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+.episode-teaser::before {
+  content: "";
+  flex: 0 0 min(32%, 9rem);
+  aspect-ratio: 1;
+  border-radius: .625rem;
+  background: #efb478 url("cover.svg") center / cover;
+}
+
+.episode-teaser__copy {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.episode-teaser__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .125rem .5rem;
+  margin-block-end: .4rem;
+  color: #45635b;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
+.episode-teaser__title {
+  display: block;
+  color: inherit;
+  font: bold clamp(1.25rem, 1rem + 1vw, 2rem)/1.15 Georgia, serif;
+  text-decoration: none;
+  text-underline-offset: .15em;
+}
+
+.episode-teaser__title:hover,
+.episode-teaser__title:focus-visible {
+  text-decoration: underline;
+}
+
+.episode-teaser__title:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: .2rem;
+}
+.episode-teaser__title:lang(ar) { font-family: system-ui, sans-serif; line-height: 1.65; }

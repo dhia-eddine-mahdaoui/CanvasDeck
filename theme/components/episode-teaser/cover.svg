@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#e67a56"/>
+      <stop offset=".65" stop-color="#ffdc99"/>
+    </linearGradient>
+    <filter id="paper">
+      <feTurbulence baseFrequency=".61" numOctaves="3" stitchTiles="stitch"/>
+    </filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h320v320H0z"/>
+  <circle cx="212" cy="102" r="61" fill="#fff2bb"/>
+  <path fill="#c96648" d="M0 149l37-14 45 23 67-52 43 32 31-12 42 20 55-44v218H0z"/>
+  <path fill="#377071" d="M0 158l86-91 21 27 12 4 68 79 40-18 36 13 57-26v174H0z"/>
+  <path fill="#ffe5b3" d="M38 118l48-51 21 27 12 4 27 32-38-22 4 13-29-32-13 24-3-11z"/>
+  <path fill="#1b5053" d="M0 176l70-47 96 61 52-10 102-53v193H0z"/>
+  <path fill="#80aaa0" d="M0 207h320v113H0z"/>
+  <path fill="#ffe1a1" d="M178 209h71l-49 5 36 4-69 4 49-6zM162 228h83l-37 4zM181 238h40l-23 3z"/>
+  <path fill="#102f34" d="M0 163l35 18 16-6 38 27 67 19-74 9 74 29 75-14 89-55v130H0z"/>
+  <path filter="url(#paper)" opacity=".19" d="M0 0h320v320H0z"/>
+</svg>
