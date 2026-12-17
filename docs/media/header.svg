@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 276" width="1200" height="276" role="img" aria-labelledby="title desc">
+  <title id="title">CanvasDeck</title>
+  <desc id="desc">A Drupal component studio for Windows. A blue event card drops into the space between two cards on a page.</desc>
+  <defs>
+    <radialGradient id="night" cx=".77" cy=".45" r=".74">
+      <stop stop-color="#293e93"/><stop offset=".63" stop-color="#111932"/><stop offset="1" stop-color="#0b0f1e"/>
+    </radialGradient>
+    <linearGradient id="blue" x2="1" y2="1">
+      <stop stop-color="#697aff"/><stop offset="1" stop-color="#243ee4"/>
+    </linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#b2cfff" opacity=".33"/>
+    </pattern>
+    <g id="row">
+      <rect width="314" height="62" rx="10" fill="#f1f4ff"/>
+      <rect x="9" y="9" width="52" height="44" rx="6" fill="#ffba82"/>
+      <circle cx="44" cy="23" r="8" fill="#fff4b6"/>
+      <path d="M9 39 25 22 42 41 61 30V47Q61 53 55 53H15Q9 53 9 47Z" fill="#147679"/>
+      <path d="M9 46 26 35 44 46 61 38V47Q61 53 55 53H15Q9 53 9 47Z" fill="#123957"/>
+      <path d="M79 25H198" stroke="#263359" stroke-width="8" stroke-linecap="round"/>
+      <path d="M78 40H259" stroke="#b8c4df" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect width="1200" height="276" rx="20" fill="url(#night)"/>
+  <rect x="628" y="4" width="552" height="268" fill="url(#dots)"/>
+  <g transform="translate(65 84)">
+    <rect width="76" height="76" rx="20" fill="url(#blue)"/>
+    <path d="M18 17H33V59H18ZM40 17H59V35H40ZM40 41H59V59H40Z" fill="white"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="161" y="149" font-size="78" font-weight="700" letter-spacing="-3" fill="#fff">Canvas<tspan fill="#a7b7ff">Deck</tspan></text>
+    <text x="68" y="205" font-size="26" fill="#c8d6ff">Drupal component studio for Windows</text>
+  </g>
+  <g transform="translate(735 25) rotate(-4 157 113)">
+    <rect x="-13" y="-12" width="340" height="250" rx="19" fill="#101d48" stroke="#728be0"/>
+    <use href="#row"/>
+    <rect y="73" width="314" height="80" rx="10" fill="#203579" stroke="#93adff" stroke-width="2" stroke-dasharray="6 5"/>
+    <use href="#row" y="164"/>
+  </g>
+  <g transform="translate(789 86) rotate(5)">
+    <rect y="9" width="322" height="82" rx="13" fill="#050b21" opacity=".35"/>
+    <rect width="322" height="82" rx="13" fill="url(#blue)" stroke="#b5c5ff" stroke-width="2"/>
+    <path d="M22 23H68 M23 44H167 M22 62H122" stroke="#c0d6ff" stroke-width="5" stroke-linecap="round"/>
+    <path d="M24 43H167" stroke="white" stroke-width="10" stroke-linecap="round"/>
+    <rect x="225" y="26" width="72" height="30" rx="15" fill="#8af4db"/>
+    <path d="M251 41H271M265 35 271 41 265 47" fill="none" stroke="#123b64" stroke-width="3"/>
+    <path d="M282 46 324 76 305 79 314 96 303 102 294 84 282 99Z" fill="#fff" stroke="#0e183d" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+</svg>
