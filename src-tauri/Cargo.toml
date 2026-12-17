@@ -20,3 +20,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 [profile.dev]
 debug = 0
 incremental = false
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

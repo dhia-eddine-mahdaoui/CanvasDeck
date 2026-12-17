@@ -1,45 +1,66 @@
 # CanvasDeck
 
-Compare a Field Notes episode teaser in English and Arabic before trying it in Drupal.
+CanvasDeck is a Windows desktop studio for building Drupal Single Directory Components.
+The Tauri app opens a project library. Its Rust backend reads local projects, saves drafts,
+runs approved site checks and writes new component directories.
 
-## Local inspector
+## First run
 
-Use Node.js 22 or later and Google Chrome. Run `npm ci` and `npm run build`, then open
-`dist/index.html`. No server or site credentials are needed. Choose a language and
-width, edit the draft and compare it with the original. Reset affects only the
-selected language. Reloading discards both drafts.
+1. Launch `canvasdeck.exe` on Windows with the Microsoft Edge WebView2 runtime installed.
+2. Choose **New project** to work without a site, or **Open Drupal project** for a trusted directory or SSH alias.
+3. Use **Add component**. Try “Dark event card with location and a green button”, paste HTML or Twig, select matching SDC files, or import a Figma node.
+4. Edit the input values, change colors and spacing under **Design**, or edit YAML, Twig and CSS. Compare the initial source and draft in English or Arabic. Preview values are separate per language. **Use values as examples** updates the shared component YAML.
+5. **Export component** writes three new files under `components/<machine-name>/` in a selected theme or folder. Choose a new name to preserve an existing component. No file overwrite or publication is performed.
+6. After Drupal discovers the installed component, use **Check installed component**. Confirm the project before running Drush. A cache rebuild in your development environment may be needed.
 
-The preview uses Twig.js and substitutes a static class for Drupal’s attributes
-object. It reads the component schema, template, stylesheet and artwork at build
-time. Rebuild after editing them. Drupal remains the authority on discovery,
-validity, translation and rendering.
+A blank project can be connected later. Projects, settings, brief text, source and input values
+are stored locally as plain JSON under the app’s local data directory in `projects.json`.
+Set `CANVASDECK_DATA_DIR` before launch to choose another storage location. Keep credentials out
+of prompts, source and endpoint URLs. Wait for the saved indicator before closing.
 
-Run `npm test` to rebuild and check layout at 320, 390 and 1440 CSS pixels,
-required inputs, escaping, optional duration, draft isolation and reset.
-The browser check saves original and long-title screenshots under `evidence/`.
-Set REVISION to a commit ID to label a run.
+## Projects and compatibility
 
-## Theme inventory
+- Local discovery reads theme definitions, SDC manifests, Twig, CSS, exported field YAML and CSS custom property names. It skips links, hidden folders, uploads, core and common dependency folders. IDs and fields come from disk and may differ from active Drupal configuration.
+- DDEV and Docksal use the selected local checkout. The optional status check invokes `ddev drush`, `fin drush` or `php vendor/bin/drush` from the project root. The matching CLI must be reachable from Windows. Discovery does not start containers.
+- SSH is read-only. Use a trusted OpenSSH alias with a known host key and non-interactive authentication. The remote host needs Python 3 on a Unix-like system. SSH imports can be exported to a local folder.
+- Local checks cover simple prop schemas, examples and Twig compilation. Only the installed site can confirm Canvas availability. Preview uses Twig.js in a restricted rendering workflow. Drupal filters, nested components, media, external assets and attached libraries may differ or be unavailable. Review imported or generated code before using it. Use trusted projects and templates.
+- Figma import approximates text, fills and frame layout. It accepts node JSON or a selection URL with `FIGMA_TOKEN`. Image assets and effects are omitted.
 
-With Rust 1.83 or later, run these commands from this directory.
+## Providers and assistants
 
-```sh
-cargo test --offline --manifest-path inventory/Cargo.toml
-cargo run --offline --manifest-path inventory/Cargo.toml -- theme
+Offline generation is a rules-based starter. Settings supports Ollama and loopback
+OpenAI-compatible servers, plus OpenAI and Anthropic using `OPENAI_API_KEY` or
+`ANTHROPIC_API_KEY`. Enter a model ID supported by the provider. Restart the app after
+setting environment variables. Screenshot generation needs a vision model.
+Generation sends the brief and optional image to the selected provider. Revisions also
+send the draft’s YAML, Twig and CSS. Revisions produce separate drafts.
+
+For an existing MCP client, launch `canvasdeck-mcp.exe` as a stdio server with one absolute
+local project directory argument. Settings shows a configuration example. Scope the client
+to a project you trust it to read. It can call `list_components`, `read_component` and
+`propose_component`. New JSON proposals appear in `.canvasdeck-inbox/`. Open **MCP proposals**
+to review one as a draft. The server cannot install proposals.
+
+## Build and test
+
+Use Node.js 22+, Rust 1.91 with the MSVC toolchain, Windows C++ build tools and WebView2.
+
+```powershell
+npm ci
+npm start
+npm test
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-The CLI lists local manifests. It does not determine Canvas availability.
-Use a trusted local theme directory and keep its files stable during the scan.
+The Windows desktop test launches a temporary WebView2 profile with a loopback debugging port.
+It creates a disposable Drupal fixture, exercises MCP and a mock provider, imports four source
+formats, tests preview and export, restarts the desktop app and verifies both languages.
+It does not contact provider accounts.
 
-## Drupal acceptance checks
+To build both executables with the UI embedded, run `npm run build` and
+`cargo build --locked --release --manifest-path src-tauri/Cargo.toml`.
+Outputs are in `src-tauri/target/release` unless you set `CARGO_TARGET_DIR`.
 
-Follow the [isolated sandbox guide](sandbox/README.md). Confirm the active
-theme and record installed versions. Look for Episode teaser under Audio.
-Place two instances, edit one title, omit duration, save and reopen. Confirm
-the other instance stayed unchanged. Check that a blank title blocks saving.
-Test the episode link with a keyboard against a real local destination.
-
-Enable translation for the relevant page and component field if supported.
-Save a separate Arabic draft, reopen it and verify the English title is intact.
-Record unsupported paths as untested. The local previews alone cannot verify
-editorial translation or publication.
+The optional [Field Notes sample](sample/theme) and [Docker sandbox](sandbox/README.md)
+are separate from the app. With Chrome installed, `npm run sample` runs the sample's
+bilingual screenshot regression suite.
