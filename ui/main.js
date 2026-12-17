@@ -362,19 +362,20 @@ function mcp() {
    'Client configuration',
    [
      ['generic', 'Claude Desktop, Cursor · MCP JSON'],
-     ['claude', 'Claude Code · command'],
+     ['claude', 'Claude Code · PowerShell'],
      ['vscode', 'VS Code · mcp.json'],
    ],
    'generic',
  )}
  <div id="verified" role="status"></div>
  <div id="instructions" hidden><label>Server configuration<textarea rows="7" readonly id="config"></textarea></label>
- <p>Paste the JSON into the client’s MCP settings next to any servers you already have, or run the Claude Code command in a terminal. Then restart the client.</p>
+ <p>Paste the JSON into the client’s MCP settings next to any servers you already have, or run the Claude Code command in PowerShell. Then restart the client.</p>
  <div class="row">${button('copyConfig', 'Copy configuration', 'outline', 'copy')}${button('saveConfig', 'Save JSON', 'outline', 'download')}</div></div>
  <div class="row">${button('cancel', 'Close')}${button('testMcp', 'Test connection', 'primary', 'plug')}</div></div>`)
   const report = $('verified')
-  let checked
+  let checked, generation=0
   function reset() {
+    generation++
     $('instructions').hidden = true
     report.textContent = ''
     checked = null
@@ -386,7 +387,7 @@ function mcp() {
   function config() {
     if (!checked) return
     const spec = { command: checked.command, args: checked.args }
-    const quote = (v) => (/[\s"]/.test(v) ? JSON.stringify(v) : v)
+    const quote = (v) => "'" + v.replaceAll("'","''") + "'"
     $('config').value =
       $('client').value === 'claude'
         ? 'claude mcp add --scope user canvasdeck -- ' +
@@ -417,21 +418,21 @@ function mcp() {
   })
   bind('client', config)
   on('testMcp', async () => {
-    const selected = root
     reset()
+    const ticket=generation
     $('testMcp').disabled = true
     report.textContent = host
       ? 'Starting the MCP server and scanning ' + host + '…'
       : 'Starting the local MCP server…'
     try {
       const result = await invoke('mcp_check', { root, host })
-      if (selected !== root || !report.isConnected) return
+      if (ticket !== generation || !report.isConnected) return
       checked = result
       report.innerHTML = `<div class="notice">Server verified · ${result.tools.length} tools · ${result.count} component${result.count === 1 ? '' : 's'}</div>`
       $('instructions').hidden = false
       config()
     } catch (e) {
-      if (selected === root) report.textContent = describe(e)
+      if (ticket === generation) report.textContent = describe(e)
     }
   })
   on('copyConfig', async () => {
