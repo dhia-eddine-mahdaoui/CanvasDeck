@@ -70,23 +70,134 @@ export function pageStudio({
     ),
   ]
   if (draft) items.sort((a, b) => Number(b.c === draft) - Number(a.c === draft))
+  const dev = scan?.development || scan?.environment
+  const suffix = { Docksal: 'docksal.site', DDEV: 'ddev.site' }[dev]
+  const folder = project.root
+    ?.replaceAll('\\', '/')
+    .split('/')
+    .filter(Boolean)
+    .pop()
+  const suggested =
+    suffix && /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$|^[a-z0-9]$/i.test(folder || '')
+      ? 'https://' + folder + '.' + suffix + '/'
+      : ''
   function openPage() {
     modal(`<div class="stack"><h2>Load a Canvas page</h2>
-   <p>Use the rendered page URL from your Drupal site. A single GET request loads the page without cookies. For private pages, choose a saved HTML file.</p>
-   <label>Page URL<input id="pageUrl" type="url" placeholder="https://site.example/about"></label>
-   <label>Or choose HTML<input type="file" accept=".html,.htm" id="pageFile"></label>
-   <small>CanvasDeck saves a local snapshot with your project. Scripts, external assets and form actions are disabled.</small>
-   <p id="pageError" role="alert" class="error"></p><div class="row">${button('cancel', 'Cancel')}${button('loadPage', 'Load snapshot', 'primary')}</div></div>`)
-    on('loadPage', async () => {
-      const file = $('pageFile').files[0],
-        error = $('pageError')
+    <label>Page URL<input id="pageUrl" type="url" value="${esc(suggested)}" placeholder="https://site.example/about"></label>
+    <small>${suggested ? esc(dev) + ' address suggested from the project folder. ' : ''}Browse menu links without cookies or load this URL directly.</small>
+    <div class="row">${button('browseSite', 'Browse site', 'outline')}${button('loadPage', 'Load snapshot', 'primary')}</div>
+    <p id="pageError" role="status"></p>
+    <div id="httpChoice" hidden><p>HTTP is unencrypted. Only use this on a trusted development network.</p>${button('localHttp', 'Try local HTTP', 'outline')}</div>
+    <div id="siteMenu" hidden><label>Find a linked page<input id="pageSearch" placeholder="Search by name or path"></label><div id="siteLinks"></div></div>
+    <label>Or choose saved HTML<input type="file" accept=".html,.htm" id="pageFile"></label>
+    <small>Snapshots stay local. Scripts, external assets and form actions are disabled.</small>
+    <div class="row">${button('cancel', 'Cancel')}</div></div>`)
+    const error = $('pageError'),
+      url = $('pageUrl'),
+      menu = $('siteMenu'),
+      choice = $('httpChoice')
+    let version = 0,
+      retry,
+      listed = []
+    function clear() {
+      version++
+      menu.hidden = choice.hidden = true
+      error.textContent = ''
+      listed = []
+    }
+    function showLinks() {
+      const query = $('pageSearch').value.trim().toLowerCase()
+      const results = listed.filter((x) =>
+        (x.name + ' ' + x.path).toLowerCase().includes(query),
+      )
+      $('siteLinks').innerHTML =
+        results
+          .map(
+            (x, i) =>
+              `<button id="siteLink${i}"><strong>${esc(x.name)}</strong><small>${esc(x.path)}</small></button>`,
+          )
+          .join('') || '<p>No matching pages.</p>'
+      results.forEach((x, i) =>
+        on('siteLink' + i, () => {
+          url.value = x.address
+          return read(false, null, x.html)
+        }),
+      )
+    }
+    function index(html, base) {
+      const doc = document.createElement('template')
+      doc.innerHTML = html
+      const links = new Map([
+        [
+          base.href,
+          {
+            name:
+              doc.content
+                .querySelector('title,h1')
+                ?.textContent.trim()
+                .slice(0, 120) || 'Current page',
+            path: base.pathname,
+            address: base.href,
+            html,
+          },
+        ],
+      ])
+      for (const anchor of doc.content.querySelectorAll('a[href]')) {
+        if (links.size >= 500) break
+        let link
+        try {
+          link = new URL(anchor.getAttribute('href'), base)
+        } catch {
+          continue
+        }
+        if (
+          link.origin !== base.origin ||
+          link.username ||
+          link.password ||
+          link.search ||
+          link.hash ||
+          /\.(pdf|zip|jpg|png|svg|docx?)$|^\/(admin|user|system)(\/|$)/i.test(
+            link.pathname,
+          )
+        )
+          continue
+        const name = anchor.textContent
+          .trim()
+          .replace(/\s+/g, ' ')
+          .slice(0, 120)
+        if (name && !links.has(link.href))
+          links.set(link.href, {
+            name,
+            path: link.pathname,
+            address: link.href,
+          })
+      }
+      listed = [...links.values()]
+      $('pageSearch').value = ''
+      menu.hidden = false
+      error.textContent =
+        'Choose a page to preview. Only links from this site are shown.'
+      showLinks()
+    }
+    async function read(browse, file, cached) {
+      const ticket = ++version
+      const current = () =>
+        ticket === version && error.isConnected && $('modal').open
+      choice.hidden = true
+      if (browse) menu.hidden = true
+      error.textContent = browse ? 'Looking for pages…' : 'Loading…'
+      error.className = ''
+      let address
       try {
         if (file?.size > 5242880) throw Error('Choose a file under 5 MiB.')
-        error.textContent = 'Loading…'
-        const raw = file
-          ? await file.text()
-          : await invoke('page_html', { address: $('pageUrl').value.trim() })
-        if (!error.isConnected || !$('modal').open) return
+        if (!file) address = new URL(url.value.trim())
+        const raw =
+          cached ??
+          (file
+            ? await file.text()
+            : await invoke('page_html', { address: address.href }))
+        if (!current()) return
+        if (browse) return index(raw, address)
         const next = snapshot(raw, context())
         pages.unshift(next)
         page = next
@@ -95,9 +206,39 @@ export function pageStudio({
         draw()
         await save()
       } catch (e) {
+        if (!current()) return
+        error.className = 'error'
         error.textContent = String(e.message || e)
+        if (
+          address?.protocol === 'https:' &&
+          !address.port &&
+          !address.search &&
+          !address.username &&
+          !address.password &&
+          /\.(docksal|ddev)\.site$/.test(address.hostname) &&
+          /certificate|Cannot connect/i.test(error.textContent)
+        ) {
+          choice.hidden = false
+          retry = () => {
+            address.protocol = 'http:'
+            url.value = address.href
+            return read(browse)
+          }
+        }
       }
+    }
+    bind('pageUrl', () => {
+      clear()
+      $('pageFile').value = ''
     })
+    on('pageFile', clear, 'change')
+    bind('pageSearch', showLinks)
+    on('browseSite', () => {
+      $('pageFile').value = ''
+      return read(true)
+    })
+    on('localHttp', () => retry())
+    on('loadPage', () => read(false, $('pageFile').files[0]))
   }
   function draw() {
     selected = dragging = null

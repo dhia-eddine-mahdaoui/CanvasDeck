@@ -325,18 +325,24 @@ async function run(reopen) {
     const fixture = createServer((req, res) => {
       res.setHeader('Content-Type', 'text/html')
       res.end(
-        '<title>Canvas test</title>' +
+        (req.url === '/'
+          ? '<title>Site</title><a href="/page/1">About us</a><a href="https://elsewhere.example/">Elsewhere</a>'
+          : '<title>Canvas test</title>') +
           html +
           '<script>window.bad=true</script>',
       )
     })
     await new Promise((resolve) => fixture.listen(0, '127.0.0.1', resolve))
     try {
-      await fill(
-        'pageUrl',
-        'http://127.0.0.1:' + fixture.address().port + '/page/1',
+      await fill('pageUrl', 'http://127.0.0.1:' + fixture.address().port + '/')
+      await click('browseSite')
+      await page.locator('#siteLink1').waitFor()
+      assert.equal(
+        await page.locator('#siteLinks').getByText('Elsewhere').count(),
+        0,
       )
-      await click('loadPage')
+      await fill('pageSearch', 'About us')
+      await click('siteLink0')
       await page.locator('#surface').waitFor()
     } finally {
       fixture.close()

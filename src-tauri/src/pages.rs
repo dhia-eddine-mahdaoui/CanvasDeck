@@ -24,8 +24,17 @@ pub async fn page_html(address: String) -> Result<String, String> {
         .header("Accept", "text/html")
         .send()
         .await
-        .map_err(|_| {
-            "Could not reach page. For private or self-signed sites, load a saved HTML file."
+        .map_err(|err| {
+            let mut source = std::error::Error::source(&err);
+            while let Some(reason) = source {
+                let detail = reason.to_string().to_lowercase();
+                if detail.contains("certificate") || detail.contains("unknownissuer") {
+                    return "HTTPS certificate verification failed. Trust the development certificate or choose HTTP only on a trusted local network.";
+                }
+                source = reason.source();
+            }
+            if err.is_timeout() { "The site timed out. Check that the development environment is running." }
+            else { "Cannot connect from this computer. Check the hostname, network and development server." }
         })?;
     if !res.status().is_success() {
         return Err(format!(

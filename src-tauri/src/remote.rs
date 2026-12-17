@@ -58,6 +58,8 @@ for part in root.split('/')[1:]:
     child=os.open(part,flags,dir_fd=base)
     os.close(base)
     base=child
+markers=os.listdir(base)
+dev='Docksal' if '.docksal' in markers else 'DDEV' if '.ddev' in markers else None
 themes=[]
 fields=set()
 tokens=set()
@@ -208,7 +210,7 @@ for theme in themes:
         text=theme['styles'].get(posixpath.normpath(rel.lstrip('/')))
         if text: css.append(text)
     theme['css']='\n'.join(css)
-print(json.dumps(dict(root=root,environment='SSH',themes=themes,fields=sorted(fields),tokens=sorted(tokens)),ensure_ascii=False))
+print(json.dumps(dict(root=root,environment='SSH',development=dev,themes=themes,fields=sorted(fields),tokens=sorted(tokens)),ensure_ascii=False))
 "#;
 
 fn aliases(text: &str) -> Vec<String> {
