@@ -1,5 +1,17 @@
 import {
   createIcons,
+  House,
+  Server,
+  Folder,
+  Plug,
+  CalendarDays,
+  PanelsTopLeft,
+  BadgeDollarSign,
+  Quote,
+  CodeXml,
+  Copy,
+  ArrowUp,
+  File,
   FolderOpen,
   Blocks,
   Layers,
@@ -32,6 +44,18 @@ import {
 } from './engine.js'
 
 const icons = {
+  House,
+  Server,
+  Folder,
+  Plug,
+  CalendarDays,
+  PanelsTopLeft,
+  BadgeDollarSign,
+  Quote,
+  CodeXml,
+  Copy,
+  ArrowUp,
+  File,
   FolderOpen,
   Blocks,
   Layers,
@@ -130,18 +154,73 @@ function modal(body) {
   createIcons({ icons })
   on('cancel', () => $('modal').close())
 }
+function rail() {
+  const nav = (id, ico, label, active = false) =>
+    `<button id="${id}" class="${active ? 'active' : ''}" title="${label}" aria-label="${label}" ${active ? 'aria-current="page"' : ''}>${icon(ico)}<span>${label}</span></button>`
+  const recent = db.projects
+    .slice(0, 5)
+    .map((x, i) =>
+      nav('recent' + i, x.host ? 'server' : 'folder', esc(x.name), x === p),
+    )
+    .join('')
+  return `<nav class="rail" aria-label="Main">
+ <div class="brand"><button id="home" title="CanvasDeck home" aria-label="CanvasDeck home"><b class="mark"><i></i></b><span>CanvasDeck</span></button></div>
+ ${nav('toggle', 'panel-left', 'Collapse sidebar')}
+ <small>Workspace</small>
+ ${nav('projects', 'house', 'Home', view === 'Projects')}
+ ${nav('railAdd', 'folder-plus', 'New project')}
+ ${p ? nav('library', 'blocks', 'Components', ['Components', 'Edit', 'Create'].includes(view)) + nav('resources', 'layers', 'Theme and fields', view === 'Resources') + nav('railCreate', 'plus', 'Add component') : ''}
+ <small>Connections</small>
+ ${nav('railLocal', 'folder-open', 'Open folder')}
+ ${nav('railSSH', 'server', 'Browse SSH')}
+ ${nav('railMcp', 'plug', 'MCP setup')}
+ ${p?.root && !p.host ? nav('railInbox', 'inbox', 'Proposals') : ''}
+ ${recent ? '<div class="recentLinks"><small>Recent projects</small>' + recent + '</div>' : ''}
+ <div class="spacer"></div>
+ ${nav('settings', 'settings', 'Settings', view === 'Settings')}</nav>`
+}
+function setRail() {
+  const open = db.expanded !== false
+  $('app').classList.toggle('expanded', open)
+  $('toggle').setAttribute('aria-expanded', String(open))
+  const label = open ? 'Collapse sidebar' : 'Expand sidebar'
+  $('toggle').title = label + ' (Ctrl+B)'
+  $('toggle').setAttribute('aria-label', label)
+  $('toggle').querySelector('span').textContent = label
+}
+function wireRail() {
+  setRail()
+  on('toggle', () => {
+    db.expanded = db.expanded === false
+    setRail()
+    save()
+  })
+  on('railAdd', () => connect(false))
+  on('railLocal', () => connect(true))
+  on('railSSH', () => connect(true, false, true))
+  on('railMcp', mcp)
+  on('railInbox', inbox)
+  on('railCreate', () => create())
+  db.projects
+    .slice(0, 5)
+    .forEach((x, i) => on('recent' + i, () => openProject(x)))
+}
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key.toLowerCase() === 'b' && !$('modal').open) {
+    e.preventDefault()
+    $('toggle')?.click()
+  }
+})
 function shell(title, body, actions = '', side = '') {
-  const nav = (id, ico, label, active) =>
-    `<button id="${id}" class="icon ${active ? 'active' : ''}" title="${label}" aria-label="${label}">${icon(ico)}</button>`
+  const home = view === 'Projects'
+  $('app').classList.toggle('dashboard', home)
   $('app').innerHTML =
-    `<nav class="rail"><button class="logo" id="home" title="CanvasDeck">${icon('panel-left')}</button>
- ${nav('projects', 'folder-open', 'Projects', view === 'Projects')}
- ${p ? nav('library', 'blocks', 'Components', ['Components', 'Create', 'Edit'].includes(view)) + nav('resources', 'layers', 'Theme and fields', view === 'Resources') : ''}
- <div class="spacer"></div>${nav('settings', 'settings', 'Settings', view === 'Settings')}</nav>
- <main><div class="crumb">CanvasDeck ${p ? ' / ' + esc(p.name) : ''}<span id="status">${revision ? 'Saved locally' : ''}</span></div>
+    rail() +
+    `<main>${home ? '' : `<div class="crumb">CanvasDeck ${p ? ' / ' + esc(p.name) : ''}<span id="status">${revision ? 'Saved locally' : ''}</span></div>`}
  <div class="heading"><h1>${esc(title)}</h1>${actions}</div>${body}</main>
- <aside>${side || projectInfo()}</aside>`
+ ${home ? '' : `<aside>${side || projectInfo()}</aside>`}`
   createIcons({ icons })
+  wireRail()
   on('home', projects)
   on('projects', projects)
   on('settings', settings)
@@ -166,26 +245,288 @@ function projectInfo() {
  ${button('refresh', 'Refresh inventory', 'outline', 'refresh-cw')}<hr>
  <h3>Assistant</h3><p>${esc(providerLabel())}</p>${!p.host ? button('inbox', 'MCP proposals', '', 'inbox') : ''}`
 }
+const starters = [
+  [
+    'Event card',
+    'Calendar, venue and registration',
+    'calendar-days',
+    'Event card with date, location and blue button',
+  ],
+  [
+    'Hero banner',
+    'Headline, artwork and action',
+    'panels-top-left',
+    'Hero banner with image and purple button',
+  ],
+  [
+    'Pricing plan',
+    'Price, benefits and sign-up',
+    'badge-dollar-sign',
+    'Pricing card with badge, price and teal button',
+  ],
+  [
+    'Testimonial',
+    'Quote and speaker',
+    'quote',
+    'Testimonial with author role and purple badge',
+  ],
+]
 function projects() {
   p = d = scan = null
   view = 'Projects'
+  const action = (id, ico, title, desc) =>
+    `<button class="actionTile" id="${id}"><b>${icon(ico)}</b><span><strong>${title}</strong><small>${desc}</small></span>${icon('chevron-right')}</button>`
+  const draftCount = db.projects.reduce((n, x) => n + x.drafts.length, 0)
+  const list = db.projects
+    .map(
+      (x, i) =>
+        `<button id="open${i}" class="projectRow"><b>${icon(x.host ? 'server' : 'folder-open')}</b><span><strong>${esc(x.name)}</strong><small>${esc((x.host ? x.host + ':' : '') + (x.root || 'Local drafts'))}</small></span><em>${x.drafts.length} draft${x.drafts.length === 1 ? '' : 's'}</em>${icon('chevron-right')}</button>`,
+    )
+    .join('')
+  const recent = list
+    ? `<section class="recents"><div class="row"><h2>Recent projects</h2><input type="search" id="filterProjects" placeholder="Find a project" aria-label="Find a project"></div><div class="projectList">${list}<p id="noMatch" hidden>No matching projects</p></div></section>`
+    : ''
   shell(
-    'Projects',
-    `<div class="tabs"><button class="active">Recent projects</button></div>
- ${
-   db.projects.length
-     ? `<div class="cards">${db.projects.map((x, i) => `<button class="tile" id="open${i}">${icon('folder-open')}<h3>${esc(x.name)}</h3><p class="path">${esc(x.root || 'Local drafts')}</p><p>${x.drafts.length} drafts</p></button>`).join('')}</div>`
-     : `<section class="panel empty"><div class="heroicon">${icon('blocks')}</div><h2>Create your first component</h2><p>Start with a brief, markup or a design. You can connect a Drupal site whenever you’re ready.</p>${button('start', 'Create project', 'primary', 'plus')}</section>`
- }`,
-    button('connect', 'Open Drupal project', 'outline', 'folder-open') +
-      button('add', 'New project', 'primary', 'plus'),
+    'Workspace',
+    `
+ <div class="hero"><div class="heroCopy"><div class="kicker">${icon('blocks')} Drupal component studio</div>
+ <h2>${list ? 'Continue building' : 'Build your first component'}</h2>
+ <p>${list ? esc(db.projects[0].name) + ' · ' + db.projects.length + ' project' + (db.projects.length === 1 ? '' : 's') + ' and ' + draftCount + ' saved draft' + (draftCount === 1 ? '' : 's') : 'Turn a brief, design or existing markup into an editable Drupal component.'}</p>
+ <div class="row">${button('start', list ? 'Resume project' : 'Start from a brief', 'primary', list ? 'arrow-right' : 'sparkles')}${button('import', 'Import component', 'outline', 'file-code')}</div></div>
+ <div class="scene" aria-hidden="true"><div class="sheet backsheet"></div><div class="sheet middle"></div><div class="sheet front"><div class="sky"><i></i></div><b></b><b></b><b></b></div><div class="chip">${icon('code-xml')}</div><div class="dotchip">${icon('sparkles')}</div></div></div>
+ <div class="quick">${action('connect', 'folder-open', 'Open Drupal project', 'Local, DDEV or Docksal')}${action('remoteStart', 'server', 'Browse SSH', 'Explore a remote site')}${action('mcpStart', 'plug', 'Connect MCP', 'Set up a coding assistant')}</div>
+ ${recent}
+ <section class="starter"><h2>Start with a template</h2><div class="templates">${starters.map(([name, desc, ico], i) => `<button id="template${i}" class="template"><div class="swatch">${icon(ico)}<i></i><b></b></div><strong>${name}</strong><small>${desc}</small></button>`).join('')}</div></section>`,
+    button('add', 'New project', 'primary', 'plus'),
   )
   on('add', () => connect(false))
-  on('start', () => connect(false))
+  on('start', () => (list ? openProject(db.projects[0]) : startDraft('Brief')))
+  on('import', () => startDraft('SDC'))
   on('connect', () => connect(true))
+  on('remoteStart', () => connect(true, false, true))
+  on('mcpStart', mcp)
+  bind('filterProjects', (v) => {
+    let visible = 0
+    db.projects.forEach((x, i) => {
+      const match = [x.name, x.root, x.host]
+        .join(' ')
+        .toLowerCase()
+        .includes(v.toLowerCase())
+      $('open' + i).hidden = !match
+      if (match) visible++
+    })
+    $('noMatch').hidden = visible > 0
+  })
   db.projects.forEach((x, i) => on('open' + i, () => openProject(x)))
+  starters.forEach(([name, , , prompt], i) =>
+    on('template' + i, () => startDraft('Brief', name, prompt)),
+  )
 }
-function connect(existing, attach = false) {
+async function startDraft(kind, name, prompt) {
+  let item = db.projects.find((x) => x.scratch && !x.root)
+  if (!item) {
+    item = { scratch: true, name: 'My drafts', host: '', root: '', drafts: [] }
+    db.projects.unshift(item)
+    await save()
+  }
+  p = item
+  scan = null
+  source = kind
+  if (!prompt) return create()
+  const c = generate(prompt)
+  c.name = name
+  const doc = parse(c.yaml)
+  doc.name = name
+  c.yaml = stringify(doc)
+  addDraft(c)
+}
+function mcp() {
+  const available = db.projects.filter((x) => x.root && !x.host)
+  let root = (available.includes(p) ? p : available[0])?.root || ''
+  modal(`<div class="stack"><h2>Connect a coding assistant</h2>
+ <p>Choose a local folder to share with your MCP client. It can read components and submit drafts for review.</p>
+ <div class="row">${select('share', 'Project', [['', 'Choose another folder…'], ...available.map((x) => [x.root, x.name])], root)}${button('pickShare', 'Browse', 'outline', 'folder-open')}</div>
+ <small id="sharedPath" class="path"></small>
+ ${select(
+   'client',
+   'Client configuration',
+   [
+     ['generic', 'Standard MCP JSON'],
+     ['vscode', 'VS Code · mcp.json'],
+   ],
+   'generic',
+ )}
+ <div id="verified" role="status"></div>
+ <div id="instructions" hidden><label>Server configuration<textarea rows="7" readonly id="config"></textarea></label>
+ <p>Copy this entry into the client’s MCP settings, then reload the client. Keep any other servers you already have.</p>
+ <div class="row">${button('copyConfig', 'Copy configuration', 'outline', 'copy')}${button('saveConfig', 'Save JSON', 'outline', 'download')}</div></div>
+ <div class="row">${button('cancel', 'Close')}${button('testMcp', 'Test connection', 'primary', 'plug')}</div></div>`)
+  const report = $('verified')
+  let checked
+  function reset() {
+    $('instructions').hidden = true
+    report.textContent = ''
+    checked = null
+    $('sharedPath').textContent =
+      root || 'Select a local Drupal or theme directory to start.'
+    $('testMcp').disabled = !root
+  }
+  function config() {
+    if (!checked) return
+    const spec = { command: checked.command, args: [root] }
+    const obj =
+      $('client').value === 'vscode'
+        ? { servers: { canvasdeck: { type: 'stdio', ...spec } } }
+        : { mcpServers: { canvasdeck: spec } }
+    $('config').value = JSON.stringify(obj, null, 2)
+  }
+  reset()
+  bind('share', (v) => {
+    root = v
+    reset()
+  })
+  on('pickShare', async () => {
+    const dir = await invoke('folder')
+    if (!dir || !report.isConnected) return
+    root = dir
+    $('share').value = ''
+    reset()
+  })
+  bind('client', config)
+  on('testMcp', async () => {
+    const selected = root
+    reset()
+    $('testMcp').disabled = true
+    report.textContent = 'Starting the local MCP server…'
+    try {
+      const result = await invoke('mcp_check', { root })
+      if (selected !== root || !report.isConnected) return
+      checked = result
+      report.innerHTML = `<div class="notice">Server verified · ${result.tools.length} tools · ${result.count} components</div>`
+      $('instructions').hidden = false
+      config()
+    } catch (e) {
+      if (selected === root) report.textContent = describe(e)
+    }
+  })
+  on('copyConfig', async () => {
+    const text = $('config')
+    text.select()
+    try {
+      await navigator.clipboard.writeText(text.value)
+      report.textContent =
+        'Copied. Paste the configuration into your MCP client.'
+    } catch {
+      report.textContent = 'Press Ctrl+C to copy the selected configuration.'
+    }
+  })
+  on('saveConfig', async () => {
+    try {
+      if (await invoke('save_mcp_config', { content: $('config').value }))
+        report.textContent = 'Saved configuration. Load it in your MCP client.'
+    } catch (e) {
+      report.textContent = describe(e)
+    }
+  })
+}
+function remoteBrowser() {
+  const err = $('err'),
+    host = $('host'),
+    remote = $('remote'),
+    panel = $('browser')
+  let serial = 0
+  const current = () =>
+    err.isConnected && $('modal').open && $('mode').value === 'ssh'
+  function clear() {
+    serial++
+    $('open').disabled = false
+    panel.innerHTML = ''
+    remote.value = ''
+    err.textContent = ''
+  }
+  bind('host', clear)
+  on('hosts', async () => {
+    try {
+      const aliases = await invoke('ssh_hosts')
+      if (!current()) return
+      $('aliases').innerHTML =
+        aliases
+          .map((alias, i) => button('alias' + i, esc(alias), 'outline'))
+          .join('') ||
+        '<small>No named hosts in ~/.ssh/config. Enter a known host above.</small>'
+      aliases.forEach((alias, i) =>
+        on('alias' + i, () => {
+          clear()
+          host.value = alias
+          return browse('')
+        }),
+      )
+    } catch (e) {
+      err.textContent = describe(e)
+    }
+  })
+  async function browse(path) {
+    const address = host.value.trim()
+    if (!address) {
+      host.focus()
+      err.textContent = 'Enter a known SSH host or choose a saved host.'
+      return
+    }
+    const id = ++serial
+    err.textContent = ''
+    panel.setAttribute('aria-busy', 'true')
+    $('open').disabled = true
+    panel.innerHTML = '<div class="notice">Reading remote directory…</div>'
+    try {
+      const data = await invoke('ssh_browse', { host: address, path })
+      if (!current() || id !== serial) return
+      remote.value = data.path === '/' ? '' : data.path
+      const crumbs = data.path.split('/').filter(Boolean)
+      const entries = data.entries
+      panel.innerHTML = `<div class="bread">${button('rootDir', '/', '')}${crumbs.map((c, i) => button('crumb' + i, esc(c))).join('')}${button('upDir', 'Up', '', 'arrow-up')}</div>
+   <input id="findDir" type="search" placeholder="Filter files and folders" aria-label="Filter files and folders">
+   <div class="files">${entries.map((x, i) => (x.directory ? `<button id="dir${i}">${icon('folder')}${esc(x.name)}${x.drupal ? '<span class="badge">Drupal</span>' : ''}${icon('chevron-right')}</button>` : `<div id="dir${i}">${icon('file')}${esc(x.name)}</div>`)).join('')}<p id="noFiles" ${entries.length ? 'hidden' : ''}>No visible files or folders.</p></div>
+   <small class="path">${remote.value ? 'Selected folder · ' + esc(remote.value) : 'Open a project folder below the root.'}</small>`
+      createIcons({ icons })
+      on('rootDir', () => browse('/'))
+      $('upDir').disabled = data.path === '/'
+      on('upDir', () => browse(data.parent))
+      crumbs.forEach((c, i) =>
+        on('crumb' + i, () => browse('/' + crumbs.slice(0, i + 1).join('/'))),
+      )
+      entries.forEach((x, i) => {
+        if (x.directory) on('dir' + i, () => browse(x.path))
+      })
+      bind('findDir', (q) => {
+        let n = 0
+        entries.forEach((x, i) => {
+          const match = x.name.toLowerCase().includes(q.toLowerCase())
+          $('dir' + i).hidden = !match
+          if (match) n++
+        })
+        $('noFiles').hidden = !!n
+      })
+    } catch (e) {
+      if (id === serial && current()) {
+        err.textContent = describe(e)
+        panel.innerHTML = ''
+        remote.value = ''
+      }
+    } finally {
+      if (id === serial && current()) {
+        panel.removeAttribute('aria-busy')
+        $('open').disabled = false
+      }
+    }
+  }
+  on('browseSSH', () => browse(''))
+  on('goPath', () => browse(remote.value.trim()))
+  return () => {
+    clear()
+    $('open').disabled = false
+  }
+}
+function connect(existing, attach = false, sshFirst = false) {
   const blank = !existing && !attach
   const modes = [
     ['local', 'Local directory · DDEV or Docksal'],
@@ -194,13 +535,25 @@ function connect(existing, attach = false) {
   if (blank) modes.unshift(['blank', 'Start without a directory'])
   modal(`<h2>${attach ? 'Connect project' : existing ? 'Open Drupal project' : 'New project'}</h2><div class="stack">
  ${attach ? '' : input('projectName', 'Project name', '', 'placeholder="Website redesign"')}
- ${select('mode', 'Connection', modes, modes[0][0])}
- <div id="local" ${blank ? 'hidden' : ''}>${input('path', 'Absolute path to a Drupal root, theme or empty folder')}${button('browse', 'Choose folder', '', 'folder-open')}</div>
- <div id="ssh" hidden>${input('host', 'OpenSSH host alias')}${input('remote', 'Absolute project path', '', 'placeholder="/var/www/site"')}</div>
- <div class="row">${button('cancel', 'Cancel')}${button('open', blank ? 'Create project' : 'Open workspace', 'primary')}</div><p id="err" class="error"></p></div>`)
+ ${select('mode', 'Connection', modes, sshFirst ? 'ssh' : modes[0][0])}
+ <div id="local" ${blank || sshFirst ? 'hidden' : ''}>${input('path', 'Absolute path to a Drupal root, theme or empty folder')}${button('browse', 'Choose folder', '', 'folder-open')}</div>
+ <div id="ssh" ${sshFirst ? '' : 'hidden'}><div class="row">${input('host', 'SSH host or alias', '', 'placeholder="staging"')}${button('hosts', 'Saved hosts', 'outline', 'server')}</div>
+ <div class="row" id="aliases"></div>
+ <div class="row">${button('browseSSH', 'Browse home', 'primary', 'folder-open')}<small>Read only · trusted hosts with key access and Python 3</small></div>
+ <div id="browser"></div>
+ <details><summary>Enter a path manually</summary><div class="row">${input('remote', 'Absolute project path', '', 'placeholder="/var/www/site"')}${button('goPath', 'Go', 'outline')}</div></details></div>
+ <p id="err" role="status" class="error"></p><div class="row">${button('cancel', 'Cancel')}${button('open', sshFirst ? 'Open this folder' : blank ? 'Create project' : 'Open workspace', 'primary')}</div></div>`)
+  const clear = remoteBrowser()
   bind('mode', (m) => {
+    clear()
     $('local').hidden = m !== 'local'
     $('ssh').hidden = m !== 'ssh'
+    $('open').textContent =
+      m === 'ssh'
+        ? 'Open this folder'
+        : blank
+          ? 'Create project'
+          : 'Open workspace'
   })
   on('browse', async () => {
     const result = await invoke('folder')
@@ -267,6 +620,8 @@ async function refresh() {
   }
 }
 async function openProject(x) {
+  db.projects = [x, ...db.projects.filter((item) => item !== x)]
+  save()
   p = x
   scan = null
   await refresh()
@@ -337,7 +692,7 @@ function resources() {
 async function inbox() {
   const proposals = await invoke('inbox', { root: p.root })
   modal(
-    `<h2>MCP proposals</h2><p>Review an assistant’s proposal as a local draft before exporting.</p>${proposals.map((x, i) => button('proposal' + i, esc(x.name), 'outline')).join('') || '<p>No proposals yet. See Settings for setup.</p>'}${button('cancel', 'Close')}`,
+    `<h2>MCP proposals</h2><p>Review an assistant’s proposal as a local draft before exporting.</p>${proposals.map((x, i) => button('proposal' + i, esc(x.name), 'outline')).join('') || '<p>No proposals yet. Use MCP setup in the sidebar.</p>'}${button('cancel', 'Close')}`,
   )
   proposals.forEach((x, i) =>
     on('proposal' + i, () => {
@@ -369,12 +724,11 @@ function settings() {
  ${input('model', 'Model ID', db.model)}${input('endpoint', 'Local endpoint (optional)', db.endpoint, 'placeholder="http://127.0.0.1:11434"')}
  <p>Cloud providers use OPENAI_API_KEY or ANTHROPIC_API_KEY. Figma uses FIGMA_TOKEN. Set them in your environment before starting CanvasDeck.</p>
  ${button('applySettings', 'Save settings', 'primary')}</section>
- <section class="panel"><h2>Connect a coding assistant</h2><p>Add this stdio server to your MCP client. Replace the executable with its absolute path.</p>
- <pre>${esc(JSON.stringify({ mcpServers: { canvasdeck: { command: 'canvasdeck-mcp', args: [p && !p.host ? p.root : 'ABSOLUTE_PROJECT_PATH'] } } }, null, 2))}</pre>
- <p>Assistants can list and read components and submit proposals to the local inbox. Review each proposal under Components.</p></section>`,
+ <section class="panel stack"><h2>Connect a coding assistant</h2><p>Test the bundled MCP server and generate configuration for your project.</p>${button('setup', 'Set up MCP', 'outline', 'plug')}</section>`,
     '',
     '<h3>Data sharing</h3><p>Offline templates run locally. Model generation sends your brief and optional image to the selected provider. Revisions also include the open component source.</p>',
   )
+  on('setup', mcp)
   on('applySettings', async () => {
     for (const k of ['provider', 'endpoint', 'model']) db[k] = $(k).value.trim()
     await save()

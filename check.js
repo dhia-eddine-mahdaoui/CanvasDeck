@@ -70,7 +70,15 @@ async function run(reopen) {
         [name, args],
       )
     const preview = page.frameLocator('#preview').locator('body')
+    await page.screenshot({
+      path: join(base, reopen ? 'recent.png' : 'home.png'),
+    })
     if (reopen) {
+      assert.equal(await page.getAttribute('#toggle', 'aria-expanded'), 'false')
+      await click('toggle')
+      await fill('filterProjects', 'unmatched')
+      assert.equal(await page.isVisible('#open0'), false)
+      await fill('filterProjects', 'Summit')
       await click('open0')
       await click('edit0')
       assert.equal(await page.inputValue('#field1'), 'Winter school')
@@ -79,6 +87,16 @@ async function run(reopen) {
       console.log('Restart passed')
       return
     }
+    await click('toggle')
+    assert.equal(await page.getAttribute('#toggle', 'aria-expanded'), 'false')
+    await page.keyboard.press('Control+b')
+    assert.equal(await page.getAttribute('#toggle', 'aria-expanded'), 'true')
+    await click('remoteStart')
+    assert.equal(await page.isVisible('#browseSSH'), true)
+    await click('browseSSH')
+    assert.match(await page.innerText('#err'), /known SSH/)
+    await click('cancel')
+    await click('toggle')
     const proposal = {
       name: 'Notice',
       slug: 'notice',
@@ -145,6 +163,19 @@ async function run(reopen) {
     await fill('path', root)
     await click('open')
     await page.locator('#modal').waitFor({ state: 'hidden' })
+    await click('railMcp')
+    await click('testMcp')
+    await page.locator('#config').waitFor({ timeout: 25000 })
+    const config = JSON.parse(await page.inputValue('#config'))
+    assert.equal(config.mcpServers.canvasdeck.args[0], root)
+    assert.match(config.mcpServers.canvasdeck.command, /canvasdeck-mcp.exe$/)
+    await page.selectOption('#client', 'vscode')
+    assert.equal(
+      JSON.parse(await page.inputValue('#config')).servers.canvasdeck.type,
+      'stdio',
+    )
+    await page.screenshot({ path: join(base, 'mcp.png') })
+    await click('cancel')
     await click('edit0')
     await preview.getByText('Welcome').waitFor()
     await click('back')
