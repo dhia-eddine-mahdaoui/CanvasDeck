@@ -40,7 +40,7 @@ function shell(title,body,actions='',side=''){
  const nav=(id,ico,label,active)=>`<button id="${id}" class="icon ${active?'active':''}" title="${label}" aria-label="${label}">${icon(ico)}</button>`
  $('app').innerHTML=`<nav class="rail"><button class="logo" id="home" title="CanvasDeck">${icon('panel-left')}</button>
  ${nav('projects','folder-open','Projects',view==='Projects')}
- ${p?nav('library','blocks','Components',view!=='Projects'&&view!=='Settings')+nav('resources','layers','Theme and fields',view==='Resources'):''}
+ ${p?nav('library','blocks','Components',['Components','Create','Edit'].includes(view))+nav('resources','layers','Theme and fields',view==='Resources'):''}
  <div class="spacer"></div>${nav('settings','settings','Settings',view==='Settings')}</nav>
  <main><div class="crumb">CanvasDeck ${p?' / '+esc(p.name):''}<span id="status">${revision?'Saved locally':''}</span></div>
  <div class="heading"><h1>${esc(title)}</h1>${actions}</div>${body}</main>
@@ -143,11 +143,11 @@ function addDraft(c){
 const ai=(prompt,image=null)=>invoke('propose',{prompt,image,provider:db.provider,model:db.model||'',endpoint:db.endpoint||''})
 function create(){
  view='Create'
- const modes=['Brief','HTML','Twig','Screenshot','Figma']
+ const modes=['Brief','SDC','HTML','Twig','Screenshot','Figma']
  const label={Brief:'Describe the component and its editable content',HTML:'HTML with optional style block',Twig:'Twig template',Screenshot:'Instructions for the vision model',Figma:'Figma selection URL or node JSON'}[source]
  shell('Create component',`<div class="tabs">${modes.map(s=>button('mode'+s,s,source===s?'active':'')).join('')}</div>
  <section class="panel stack">${input('name','Component name (optional)','','placeholder="Event spotlight"')}
- ${area('brief',label,p.briefs?.[source]||'',8,source==='HTML'||source==='Twig'?'code':'')}
+ ${source==='SDC'?input('sdc','Select a .component.yml, .twig and optional .css together','','type="file" multiple accept=".yml,.twig,.css"'):area('brief',label,p.briefs?.[source]||'',8,source==='HTML'||source==='Twig'?'code':'')}
  ${source==='Screenshot'?input('image','Reference image','','type="file" accept="image/png,image/jpeg,image/webp"'):''}
  <div class="notice">${source==='Brief'&&(!db.provider||db.provider==='offline')?'Offline templates recognize common patterns such as event, pricing, profile and hero. Try “Dark event card with date, location and a green button”.':source==='Figma'?'Imports text, basic fills and layout. URLs use the Figma API. Images and effects are omitted.':source==='Screenshot'?'Select a vision model in Settings. The image and instructions will be sent to that provider.':source==='Brief'?'This brief will be sent to '+esc(providerLabel())+'.':'Imported source stays local. Check any Drupal-specific filters in the original theme.'}</div>
  <div class="row">${button('generate','Create draft','primary','sparkles')}${button('back','Cancel')}</div><p class="error" id="problem"></p></section>`, '',`<h3>Generation</h3><p>${esc(providerLabel())}</p>${button('configure','Provider settings','outline')}<hr><h3>Draft workflow</h3><p>Review the inputs and preview. Export creates a new component and preserves existing files.</p>`)
@@ -155,13 +155,20 @@ function create(){
  on('back',library);on('configure',settings)
  bind('brief',v=>{(p.briefs??={})[source]=v;save()})
  on('generate',async()=>{
-  const current=p,kind=source,text=$('brief').value.trim(),name=$('name').value.trim()
+  const current=p,kind=source,text=$('brief')?.value.trim()||'',name=$('name').value.trim()
   try{
-   if(!text&&kind!=='Screenshot')throw Error('Enter the source or brief first.')
+   if(!text&&!['Screenshot','SDC'].includes(kind))throw Error('Enter the source or brief first.')
    const offline=!db.provider||db.provider==='offline'
    let c
    $('problem').textContent='Creating draft…'
-   if(kind==='Figma')c=fromFigma(text.startsWith('https://')?await invoke('figma_node',{url:text}):text,name)
+   if(kind==='SDC'){
+    const files=Array.from($('sdc').files)
+    const yaml=files.find(f=>f.name.endsWith('.component.yml'))
+    const slug=yaml?.name.slice(0,-14),twig=files.find(f=>f.name===slug+'.twig'),css=files.find(f=>f.name===slug+'.css')
+    if(!yaml||!twig||files.some(f=>f.size>1048576))throw Error('Select matching YAML and Twig files up to 1 MB each.')
+    const raw=await yaml.text()
+    c={name:parse(raw)?.name||slug,slug,yaml:raw,twig:await twig.text(),css:css?await css.text():''}
+   }else if(kind==='Figma')c=fromFigma(text.startsWith('https://')?await invoke('figma_node',{url:text}):text,name)
    else if(['Twig','HTML'].includes(kind))c=importMarkup(text,kind,name||'Imported component')
    else if(kind==='Screenshot'){
     if(offline)throw Error('Choose a vision provider in Settings first.')
@@ -199,7 +206,7 @@ function edit(c,section='Inputs'){
  <div id="checks"></div><small>Local schema and Twig checks. Confirm discovery in Drupal after export.</small></div>
  <hr><h3>${icon('sparkles')} Assistant</h3><p>${esc(providerLabel())}</p>
  ${db.provider&&db.provider!=='offline'?area('instruction','Request a revision','',4)+'<small>Sends this draft’s source and request to your provider. Creates a separate draft.</small>'+button('revise','Suggest changes','outline'):button('configure','Choose an AI provider','outline')}
- <hr>${button('duplicate','Duplicate draft')}`
+ <hr>${button('duplicate','Duplicate draft')}${!p.host&&d.theme!==undefined?button('siteCheck','Check installed component','outline'):''}`
  let controls=''
  if(tab==='Inputs')controls=`<div class="grid">${props.map((f,i)=>{
   const val=value(f),title=esc(f.title)+(f.required?' *':'')
@@ -213,6 +220,14 @@ function edit(c,section='Inputs'){
  <div class="viewport"><iframe sandbox="" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
  button('back','Components','','arrow-left')+button('export','Export component','primary','download'),sidebar)
  on('back',library);on('configure',settings);on('export',exportDialog)
+ on('siteCheck',()=>{
+  const slug=d.path?d.name:d.slug
+  modal(`<div class="stack"><h2>Check Canvas discovery</h2><p>Run Drush config:get in this trusted development project? This starts the project’s local PHP, DDEV or Docksal tooling. Only continue if you trust its code.</p><p class="path">${esc(p.root)} · ${esc(slug)}</p><p>Checks the installed version. Draft edits are excluded.</p><div id="report" role="status"></div><div>${button('cancel','Close')}${button('checkNow','Run Drush','primary')}</div></div>`)
+  on('checkNow',async()=>{
+    const report=$('report');report.textContent='Checking…'
+    try{report.textContent=await invoke('canvas_status',{root:p.root,theme:d.theme,slug})?'Enabled in Drupal Canvas':'Disabled in Drupal Canvas'}catch(e){report.textContent=describe(e)}
+  })
+ })
  on('duplicate',()=>{const copy=structuredClone(d);copy.slug+='-copy';copy.name+=' copy';copy.id=crypto.randomUUID();p.drafts.unshift(copy);save();edit(copy)})
  on('revise',async()=>{const old=d;if(!$('instruction').value.trim())throw Error('Describe your change.');const next=await ai($('instruction').value+'\nSource:\n'+JSON.stringify({yaml:d.yaml,twig:d.twig,css:d.css}));if(old===d&&view==='Edit')addDraft(next)})
  for(const s of ['Inputs','Design','YAML','Twig','CSS'])on('tab'+s,()=>edit(d,s))
@@ -263,7 +278,7 @@ function exportDialog(){
    const choice=$('target').value,root=choice==='@'?await invoke('folder'):p.root
    if(!root)return
    const result=await invoke('install',{root,theme:choice==='@'?'':choice,slug:d.slug,yaml:d.yaml,twig:d.twig,css:d.css})
-   $('modal').close();toast('Created '+result);if(!p.host)await refresh()
+   $('modal').close();toast('Created '+result);if(!p.host&&root===p.root){delete d.path;d.theme=choice==='@'?'':choice;await save();await refresh();edit(d,tab)}
   }catch(e){$('err').textContent=describe(e)}
  })
 }

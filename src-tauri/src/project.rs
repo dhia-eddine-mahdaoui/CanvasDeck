@@ -127,7 +127,7 @@ impl Scan {
             let Some(info) = read(path) else { continue };
             if prop(&info, "type").as_deref() == Some("theme") {
                 theme = Some(self.themes.len());
-                self.themes.push(json!({"name":prop(&info,"name").unwrap_or_else(||id.into()),"path":relative(root,dir),"components":[]}));
+                self.themes.push(json!({"id":id,"name":prop(&info,"name").unwrap_or_else(||id.into()),"path":relative(root,dir),"components":[]}));
                 break;
             }
         }

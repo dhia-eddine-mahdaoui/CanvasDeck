@@ -2,16 +2,16 @@
 mod project;
 mod providers;
 mod remote;
+mod site;
 
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::Manager;
 
 fn store(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("CANVASDECK_DATA_DIR") {
         let dir = PathBuf::from(path);
-        fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         return Ok(dir.join("projects.json"));
     }
     let base = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
@@ -125,6 +125,7 @@ fn main() {
             discover,
             install,
             inbox,
+            site::canvas_status,
             providers::propose,
             providers::figma_node
         ])
@@ -148,4 +149,3 @@ mod tests {
         fs::remove_file(p).unwrap();
     }
 }
-
