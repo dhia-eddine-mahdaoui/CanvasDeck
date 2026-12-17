@@ -9,7 +9,7 @@ await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 3200, height: 1100 } });
-  await page.goto(new URL('./dist/index.html', import.meta.url).href);
+  await page.goto(new URL('./sample/dist/index.html', import.meta.url).href);
   page.setDefaultTimeout(4000);
   const select = (id, value) => page.selectOption('#' + id, value);
   const title = state => page.frameLocator('#' + state).locator('a.episode-teaser__title');
@@ -79,3 +79,4 @@ try {
 } finally {
   await browser.close();
 }
+

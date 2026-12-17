@@ -1,5 +1,7 @@
 *
-!theme/
-!theme/**
+!sample/
+!sample/theme/
+!sample/theme/**
 !sandbox/
 !sandbox/setup.sh
+
