@@ -58,6 +58,9 @@ async fn folder() -> Option<String> {
 async fn discover(root: String, host: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if host.is_empty() {
+            if !std::path::Path::new(&root).is_absolute() {
+                return Err("Enter an absolute local directory".into());
+            }
             project::discover(&root)
         } else {
             remote::discover_remote(&host, &root)

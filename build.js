@@ -1,6 +1,14 @@
 import { build } from 'esbuild'
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-mkdirSync('desktop-dist',{recursive:true})
-await build({entryPoints:['ui/main.js'],outfile:'desktop-dist/main.js',bundle:true,platform:'browser',alias:{twig:resolve('node_modules/twig/twig.min.js')},legalComments:'eof'})
-for(const file of ['index.html','studio.css','details.css']) copyFileSync('ui/'+file,'desktop-dist/'+file)
+mkdirSync('desktop-dist', { recursive: true })
+await build({
+  entryPoints: ['ui/main.js'],
+  outfile: 'desktop-dist/main.js',
+  bundle: true,
+  platform: 'browser',
+  alias: { twig: resolve('node_modules/twig/twig.min.js') },
+  legalComments: 'eof',
+})
+for (const file of ['index.html', 'studio.css', 'details.css'])
+  copyFileSync('ui/' + file, 'desktop-dist/' + file)

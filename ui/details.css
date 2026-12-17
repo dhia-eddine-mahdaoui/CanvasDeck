@@ -1,1 +1,90 @@
-.crumb{font-size:13px;color:var(--muted);margin-bottom:12px}#status{float:right;color:#21735c}.path{overflow-wrap:anywhere}hr{width:100%;border:none;border-top:1px solid var(--line)}.heroicon svg{width:54px;height:54px;color:var(--blue)}.empty{padding:75px 26px}.empty p{margin:10px auto 24px;max-width:410px}.empty h2{color:#171d2b}.rail button.logo{background:var(--blue);color:white;border-radius:13px}.row h2{margin-right:auto}.row>label:first-child{flex:1}.viewport iframe{height:340px}.stack>.panel+.panel{margin-top:0}aside h3 svg{vertical-align:middle;color:var(--blue)}.tile p{white-space:normal}main>.panel.stack>button{align-self:flex-start}label{overflow-wrap:anywhere}.row select{min-width:95px}dialog .row{justify-content:flex-end}#app>main{scrollbar-gutter:stable}
+.crumb {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+#status {
+  float: right;
+  color: #21735c;
+}
+.path {
+  overflow-wrap: anywhere;
+}
+hr {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+.heroicon svg {
+  width: 54px;
+  height: 54px;
+  color: var(--blue);
+}
+.empty {
+  padding: 75px 26px;
+}
+.empty p {
+  margin: 10px auto 24px;
+  max-width: 410px;
+}
+.empty h2 {
+  color: #171d2b;
+}
+.rail button.logo {
+  background: var(--blue);
+  color: white;
+  border-radius: 13px;
+}
+.row h2 {
+  margin-right: auto;
+}
+.row > label:first-child {
+  flex: 1;
+}
+.viewport iframe {
+  height: 340px;
+}
+.stack > .panel + .panel {
+  margin-top: 0;
+}
+aside h3 svg {
+  vertical-align: middle;
+  color: var(--blue);
+}
+.tile p {
+  white-space: normal;
+}
+main > .panel.stack > button {
+  align-self: flex-start;
+}
+label {
+  overflow-wrap: anywhere;
+}
+.row select {
+  min-width: 95px;
+}
+dialog .row {
+  justify-content: flex-end;
+}
+#app > main {
+  scrollbar-gutter: stable;
+}
+
+dialog:has(.comparisons) {
+  width: 94vw;
+}
+.comparisons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+.comparisons h3 {
+  margin-bottom: 10px;
+}
+.comparisons iframe {
+  height: 52vh;
+}
+.comparisons > div {
+  min-width: 0;
+}

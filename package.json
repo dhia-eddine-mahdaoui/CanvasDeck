@@ -1,1 +1,19 @@
-{"name":"canvasdeck","version":"0.1.0","private":true,"type":"module","scripts":{"build":"node build.js","start":"npm run build && cargo run --manifest-path src-tauri/Cargo.toml --bin canvasdeck","test":"npm run build && cargo build --manifest-path src-tauri/Cargo.toml && node check.js","sample":"node sample-build.js && node sample-check.js"},"dependencies":{"esbuild":"0.28.2","lucide":"1.94.0","playwright":"1.56.1","twig":"2.0.0","yaml":"2.9.1"}}
+{
+  "name": "canvasdeck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "start": "npm run build && cargo run --manifest-path src-tauri/Cargo.toml --bin canvasdeck",
+    "test": "npm run build && cargo build --manifest-path src-tauri/Cargo.toml && node check.js",
+    "sample": "node sample-build.js && node sample-check.js"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "lucide": "1.94.0",
+    "playwright": "1.56.1",
+    "twig": "2.0.0",
+    "yaml": "2.9.1"
+  }
+}
