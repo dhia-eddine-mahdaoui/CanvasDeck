@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Episode teaser · CanvasDeck</title>
+<link rel="stylesheet" href="studio.css">
+<header><strong>CanvasDeck</strong><span>Field Notes</span><small>Local preview · Drupal disconnected</small></header>
+<main>
+  <nav>Components &nbsp; / &nbsp; Audio</nav>
+  <h1>Episode teaser</h1>
+  <div class="workspace">
+    <aside>
+      <h2>Episode details</h2>
+      <small>Required fields are marked with *</small>
+      <div id="fields"></div>
+      <button id="reset">Reset this language</button>
+      <p id="message" role="status"></p>
+    </aside>
+    <section>
+      <div class="toolbar">
+        <h2>Compare versions</h2>
+        <label>Language <select id="locale"><option value="en">English</option><option value="ar">العربية</option></select></label>
+        <label>Width <select id="width"><option value="320">320 px</option><option value="390" selected>390 px</option><option value="1440">1440 px</option></select></label>
+      </div>
+      <div class="pair">
+        <article><h3>Original</h3><div class="viewport"><iframe sandbox="allow-same-origin" title="Original episode" id="before"></iframe></div></article>
+        <article><h3>Your draft</h3><div class="viewport"><iframe sandbox="allow-same-origin" title="Draft episode" id="after"></iframe></div></article>
+      </div>
+      <p>Each language has its own draft. Changes stay in this tab until you reload. Episode links are disabled in preview.</p>
+    </section>
+  </div>
+</main>
+<script src="twig.min.js"></script>
+<script src="component.js"></script>
+<script src="studio.js"></script>
+</html>
