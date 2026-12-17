@@ -61,21 +61,21 @@ for part in root.split('/')[1:]:
 themes=[]
 fields=set()
 tokens=set()
-budget=12*1024*1024
+budget=40*1024*1024
 entries=50000
 def read(fd,name,cap=1048576):
     global budget
     try:
         m=os.stat(name,dir_fd=fd,follow_symlinks=False)
-        if not stat.S_ISREG(m.st_mode) or m.st_size>cap: return ''
+        if not stat.S_ISREG(m.st_mode) or m.st_size>cap: return None
         f=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
         with os.fdopen(f,'rb') as stream:
-            if not stat.S_ISREG(os.fstat(f).st_mode): return ''
-            data=stream.read(1048577)
+            if not stat.S_ISREG(os.fstat(f).st_mode): return None
+            data=stream.read(cap+1)
             budget-=len(data)
             if budget<0: raise ValueError('project too large')
-            return data.decode('utf8') if len(data)<=1048576 else ''
-    except (OSError,UnicodeError): return ''
+            return data.decode('utf8') if len(data)<=cap else None
+    except (OSError,UnicodeError): return None
 def prop(text,key):
     for line in text.splitlines():
         k,sep,v=line.partition(':')
@@ -97,25 +97,43 @@ def walk(fd,path,theme,depth):
     for name in files:
         if name.endswith('.info.yml'):
             data=read(fd,name)
-            if prop(data,'type')=='theme':
-                theme=dict(id=name[:-9],name=prop(data,'name') or name[:-9],path=path,components=[],files={},libraries=listed(data,'libraries'),css='')
+            if data and prop(data,'type')=='theme':
+                theme=dict(id=name[:-9],name=prop(data,'name') or name[:-9],path=path,components=[],files={},styles={},info=data,librariesYaml='',libraries=listed(data,'libraries'),css='')
                 themes.append(theme)
                 break
+    css_cache={}
     for name in files:
         if name.startswith(('field.field.','field.storage.')) and name.endswith('.yml'):
-            field=prop(read(fd,name),'field_name')
+            field=prop(read(fd,name) or '','field_name')
             if field: fields.add(field)
         if name.endswith('.css'):
-            tokens.update(re.findall(r'(--[A-Za-z0-9_-]+)\s*:',read(fd,name)))
-        if theme and name.endswith('.component.yml'):
-            slug=name[:-14]
-            yaml=read(fd,name)
-            if yaml: theme['components'].append(dict(name=slug,path=path,yaml=yaml,twig=read(fd,slug+'.twig'),css=read(fd,slug+'.css')))
+            raw=read(fd,name,8388608)
+            css_cache[name]=raw
+            if raw is None: continue
+            for match in re.finditer(r'(--[A-Za-z0-9_-]{1,256})\s*:',raw):
+                if len(tokens)<20000: tokens.add(match.group(1))
+            if theme:
+                rel=os.path.relpath(os.path.join(path,name),theme['path'] or '.')
+                theme['styles'][rel]=raw
         elif theme and name.endswith(('.twig','.svg')) and not name.endswith('.component.twig'):
             data=read(fd,name,262144)
             if data: theme['files'][os.path.relpath(os.path.join(path,name),theme['path'] or '.')]=data
-        if theme and name.endswith('.libraries.yml') and path==theme['path']:
-            theme['library_file']=read(fd,name)
+        elif theme and name==theme['id']+'.libraries.yml' and path==theme['path']:
+            theme['librariesYaml']=read(fd,name) or ''
+    for name in files:
+        if not theme or not name.endswith('.component.yml'): continue
+        slug=name[:-14]
+        yaml=read(fd,name)
+        twig=read(fd,slug+'.twig')
+        css=css_cache.get(slug+'.css')
+        if not yaml or twig is None: continue
+        if css is None:
+            try: os.stat(slug+'.css',dir_fd=fd,follow_symlinks=False)
+            except FileNotFoundError: css=''
+            except OSError: continue
+            else: continue
+        theme['components'].append(dict(name=slug,path=path,yaml=yaml,twig=twig,css=css))
+    del css_cache
     if depth>=24: return
     for name in sorted(dirs):
         try: child=os.open(name,flags,dir_fd=fd)
@@ -142,18 +160,6 @@ def library_css(text,names):
             m=re.match(r'\s+([^\s:#]+\.css)\s*:',line)
             if m and '//' not in m.group(1): found.append(m.group(1))
     return found
-def readpath(rel):
-    fd=os.dup(base)
-    try:
-        parts=[p for p in rel.split('/') if p]
-        if any(p in ('.','..') for p in parts): return ''
-        for part in parts[:-1]:
-            child=os.open(part,flags,dir_fd=fd)
-            os.close(fd)
-            fd=child
-        return read(fd,parts[-1],4194304)
-    except OSError: return ''
-    finally: os.close(fd)
 import base64, posixpath
 inline_budget=6*1024*1024
 kinds={'woff2':'font/woff2','woff':'font/woff','ttf':'font/ttf','otf':'font/otf','svg':'image/svg+xml','png':'image/png','jpg':'image/jpeg','jpeg':'image/jpeg','webp':'image/webp','gif':'image/gif'}
@@ -195,10 +201,12 @@ walk(base,'',None,0)
 for theme in themes:
     own=[l.split('/',1)[1] for l in theme['libraries'] if l.split('/',1)[0]==theme['id'] and '/' in l]
     css=[]
-    for rel in library_css(theme.pop('library_file',''),own):
-        path=os.path.join(theme['path'],rel.lstrip('/'))
-        text=readpath(path)
-        if text: css.append(inline_urls(text,path,theme['path']))
+    for rel,raw in theme['styles'].items():
+        if 'url(' in raw:
+            theme['styles'][rel]=inline_urls(raw,os.path.join(theme['path'],rel),theme['path'])
+    for rel in dict.fromkeys(library_css(theme['librariesYaml'],own)):
+        text=theme['styles'].get(posixpath.normpath(rel.lstrip('/')))
+        if text: css.append(text)
     theme['css']='\n'.join(css)
 print(json.dumps(dict(root=root,environment='SSH',themes=themes,fields=sorted(fields),tokens=sorted(tokens)),ensure_ascii=False))
 "#;
@@ -378,7 +386,7 @@ fn transport(host: &str, root: &str, program: &str) -> Result<Value, String> {
     let mut input = child.stdin.take().unwrap();
     let output = child.stdout.take().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
-    const LIMIT: u64 = 16 * 1024 * 1024;
+    const LIMIT: u64 = 80 * 1024 * 1024;
     thread::spawn(move || {
         let mut buf = Vec::new();
         let result = output.take(LIMIT + 1).read_to_end(&mut buf).map(|_| buf);
@@ -420,60 +428,172 @@ fn transport(host: &str, root: &str, program: &str) -> Result<Value, String> {
 // folder that receives components/<slug>/. Files are replaced atomically and
 // keep their permissions; no path component may be a symbolic link.
 const WRITE: &str = r#"
-import os, stat, json
+import os, stat, json, re, tarfile, secrets, ctypes, fcntl, shutil
 p=json.loads(bytes.fromhex(payload).decode())
 flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
-def descend(fd,parts,create=False):
+def descend(fd,parts):
     for part in parts:
-        try: child=os.open(part,flags,dir_fd=fd)
-        except FileNotFoundError:
-            if not create: raise
-            os.mkdir(part,0o755,dir_fd=fd)
-            child=os.open(part,flags,dir_fd=fd)
+        child=os.open(part,flags,dir_fd=fd)
         os.close(fd)
         fd=child
     return fd
-def regular(fd,name):
-    try: m=os.stat(name,dir_fd=fd,follow_symlinks=False)
-    except FileNotFoundError: return None
-    if not stat.S_ISREG(m.st_mode): raise ValueError(name+' is not a regular file')
-    return m
-def put(fd,name,text):
-    old=regular(fd,name)
-    tmp='.'+name+'.canvasdeck-'+str(os.getpid())
-    f=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o644,dir_fd=fd)
-    try:
-        with os.fdopen(f,'wb') as s:
-            if old: os.fchmod(s.fileno(),stat.S_IMODE(old.st_mode))
-            s.write(text.encode('utf8'))
-            s.flush()
-            os.fsync(s.fileno())
-        os.replace(tmp,name,src_dir_fd=fd,dst_dir_fd=fd)
-    except BaseException:
-        try: os.unlink(tmp,dir_fd=fd)
-        except OSError: pass
-        raise
-try:
-    fd=descend(os.open('/',flags),[x for x in root.split('/') if x])
-    fd=descend(fd,[x for x in p['dir'].split('/') if x])
+def opened(fd,name):
+    f=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+    if not stat.S_ISREG(os.fstat(f).st_mode):
+        os.close(f)
+        raise ValueError('Unsafe file '+name)
+    return os.fdopen(f,'rb')
+def check_theme(fd):
+    with os.scandir(fd) as items:
+        for i,item in enumerate(items):
+            if i>=10000: break
+            if item.name.endswith('.info.yml') and item.is_file(follow_symlinks=False):
+                with opened(fd,item.name) as stream:
+                    data=stream.read(1048577)
+                if len(data)<=1048576 and re.search(r'''(?m)^type[ \t]*:[ \t]*(?:theme|"theme"|'theme')[ \t]*(?:#.*)?\r?$''',data.decode()): return
+    raise ValueError('Choose an existing Drupal theme with type: theme')
+def backup_dir():
+    home=os.path.expanduser('~')
+    if not os.path.isabs(home) or os.path.commonpath([root,home])==root: raise ValueError('A private home outside the project is required for backup')
+    fd=descend(os.open('/',flags),[s for s in home.split('/') if s])
+    try: os.mkdir('.canvasdeck-backups',0o700,dir_fd=fd)
+    except FileExistsError: pass
+    fd=descend(fd,['.canvasdeck-backups'])
+    m=os.fstat(fd)
+    if m.st_uid!=os.geteuid() or m.st_mode&0o077: raise ValueError('Backup directory must be private')
+    return fd
+def put(fd,name,data,mode):
+    f=os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=fd)
+    with os.fdopen(f,'wb') as stream:
+        stream.write(data)
+        stream.flush()
+        os.fchmod(f,mode)
+        os.fsync(f)
+def fingerprint(m):
+    return (m.st_dev,m.st_ino,m.st_mode,m.st_size,m.st_mtime_ns,m.st_ctime_ns)
+def snapshot(fd,prefix='',dest=None,archive=None):
+    global count,total
+    if prefix.count('/')>24: raise ValueError('Asset tree too deep')
+    result={}
+    with os.scandir(fd) as items:
+        for item in items:
+            count+=1
+            if count>2048: raise ValueError('Too many component assets')
+            name=item.name
+            rel=prefix+name
+            m=item.stat(follow_symlinks=False)
+            mode=stat.S_IMODE(m.st_mode)
+            if mode&0o7000 or (stat.S_ISDIR(m.st_mode) and mode&0o700!=0o700): raise ValueError('Unsafe or read-only directory permissions')
+            result[rel]=fingerprint(m)
+            if not (stat.S_ISDIR(m.st_mode) or stat.S_ISREG(m.st_mode)): raise ValueError('Linked or special asset: '+rel)
+            if dest is None:
+                if stat.S_ISDIR(m.st_mode):
+                    child=os.open(name,flags,dir_fd=fd)
+                    try: result.update(snapshot(child,rel+'/'))
+                    finally: os.close(child)
+                continue
+            info=tarfile.TarInfo(rel)
+            info.mode=mode
+            info.mtime=int(m.st_mtime)
+            if stat.S_ISDIR(m.st_mode):
+                info.type=tarfile.DIRTYPE
+                archive.addfile(info)
+                os.mkdir(name,0o700,dir_fd=dest)
+                child=os.open(name,flags,dir_fd=fd)
+                out=os.open(name,flags,dir_fd=dest)
+                try:
+                    result.update(snapshot(child,rel+'/',out,archive))
+                    os.fchmod(out,mode)
+                    os.fsync(out)
+                finally:
+                    os.close(child)
+                    os.close(out)
+            else:
+                total+=m.st_size
+                if total>33554432 or m.st_nlink!=1: raise ValueError('Oversized component or shared file')
+                with opened(fd,name) as stream:
+                    if fingerprint(os.fstat(stream.fileno()))!=result[rel]: raise ValueError('Changed file')
+                    info.size=m.st_size
+                    archive.addfile(info,stream)
+                    stream.seek(0)
+                    data=stream.read(m.st_size+1)
+                if rel in edits:
+                    if data!=expected[rel]: raise ValueError('File changed: '+rel+'. Refresh before saving.')
+                    data=edits[rel]
+                put(dest,name,data,mode)
+    return result
+def commit():
+    global count,total,edits,expected
     slug=p['slug']
     where=p['dir']
-    if p['replace']:
-        if not regular(fd,slug+'.component.yml'): raise ValueError('This component is no longer on the server. Reconnect to refresh the project.')
+    parts=where.split('/') if where else []
+    replace=p['expected'] is not None
+    if replace and (len(parts)<2 or parts[-1]!=slug or 'components' not in parts[:-1]): raise ValueError('Choose the original SDC folder')
+    top=descend(os.open('/',flags),root.split('/')[1:])
+    if replace:
+        idx=len(parts)-1-parts[::-1].index('components',1)
+        check_theme(descend(os.dup(top),parts[:idx]))
+        parent=descend(top,parts[:-1])
     else:
-        if not any(n.endswith('.info.yml') for n in os.listdir(fd)): raise ValueError('Choose an existing Drupal theme')
-        fd=descend(fd,['components'],True)
-        os.mkdir(slug,0o755,dir_fd=fd)
-        fd=descend(fd,[slug])
+        theme=descend(top,parts)
+        check_theme(theme)
+        try: os.mkdir('components',0o755,dir_fd=theme)
+        except FileExistsError: pass
+        parent=descend(theme,['components'])
         where=os.path.join(where,'components',slug)
-    for ext in ('component.yml','twig','css'):
-        name=slug+'.'+ext
-        if ext=='css' and not p[ext] and not regular(fd,name): continue
-        put(fd,name,p[ext])
-    print(json.dumps(dict(path=where)))
+    fcntl.flock(parent,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    rename=getattr(ctypes.CDLL(None,use_errno=True),'renameat2',None)
+    if not rename or not shutil.rmtree.avoids_symlink_attacks or not os.path.isdir('/proc/self/fd'): raise ValueError('Atomic directory saves require Linux renameat2 and safe cleanup support')
+    edits={slug+'.'+k:p[k].encode() for k in ('component.yml','twig','css')}
+    stage='.canvasdeck-'+secrets.token_hex(16)
+    os.mkdir(stage,0o700,dir_fd=parent)
+    try:
+        out=os.open(stage,flags,dir_fd=parent)
+        mode=0o755
+        if replace:
+            src=os.open(slug,flags,dir_fd=parent)
+            original=os.fstat(src)
+            mode=stat.S_IMODE(original.st_mode)
+            if mode&0o7000 or mode&0o700!=0o700: raise ValueError('Special directory permissions cannot be copied safely')
+            expected={slug+'.'+ext:p['expected'][key].encode() for ext,key in [('component.yml','yaml'),('twig','twig'),('css','css')]}
+            backups=backup_dir()
+            filename=slug+'-'+secrets.token_hex(12)+'.tar'
+            count=total=0
+            try:
+                raw=os.open(filename,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600,dir_fd=backups)
+                with os.fdopen(raw,'wb') as stream:
+                    with tarfile.open(fileobj=stream,mode='w') as archive:
+                        before=snapshot(src,'',out,archive)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.fsync(backups)
+                for name in edits:
+                    if name not in before:
+                        if name!=slug+'.css' or expected[name]: raise ValueError('Missing original '+name+'. Refresh before saving.')
+                        if edits[name]: put(out,name,edits[name],0o644)
+            except BaseException:
+                if 'raw' in locals(): os.unlink(filename,dir_fd=backups)
+                raise
+        else:
+            for name,data in edits.items():
+                if data or name!=slug+'.css': put(out,name,data,0o644)
+        os.fchmod(out,mode)
+        os.fsync(out)
+        if replace:
+            count=0
+            if snapshot(src)!=before or fingerprint(original)!=fingerprint(os.stat(slug,dir_fd=parent,follow_symlinks=False)): raise ValueError('Component changed during save. Refresh before retrying.')
+        if rename(parent,stage.encode(),parent,slug.encode(),2 if replace else 1):
+            code=ctypes.get_errno()
+            raise OSError(code,os.strerror(code))
+        return where
+    finally:
+        try: shutil.rmtree('/proc/self/fd/'+str(parent)+'/'+stage)
+        except FileNotFoundError: pass
+try:
+    print(json.dumps(dict(path=commit())))
 except FileExistsError:
     print(json.dumps(dict(error='A component with this machine name already exists in that theme')))
-except (OSError,ValueError) as e:
+except (OSError,ValueError,KeyError,tarfile.TarError) as e:
     print(json.dumps(dict(error=str(e))))
 "#;
 
@@ -486,7 +606,7 @@ pub fn write_remote(
     yaml: &str,
     twig: &str,
     css: &str,
-    replace: bool,
+    expected: Option<&serde_json::Value>,
 ) -> Result<String, String> {
     validate(host, root)?;
     crate::project::check_component(slug, yaml)?;
@@ -494,11 +614,28 @@ pub fn write_remote(
         validate(host, &format!("{root}/{dir}"))
             .map_err(|_| "Invalid component folder".to_string())?;
     }
-    if replace && dir.rsplit('/').next() != Some(slug) {
+    if expected.is_some() && dir.rsplit('/').next() != Some(slug) {
         return Err("Save to the component's own folder".into());
     }
+    if yaml.len() > 1048576 || twig.len() > 1048576 || css.len() > 8388608 {
+        return Err("Component exceeds the remote read limits".into());
+    }
+    if let Some(old) = expected {
+        if !old.as_object().is_some_and(|obj| {
+            obj.len() == 3
+                && [("yaml", 1048576), ("twig", 1048576), ("css", 8388608)]
+                    .iter()
+                    .all(|(key, limit)| {
+                        obj.get(*key)
+                            .and_then(Value::as_str)
+                            .is_some_and(|s| s.len() <= *limit)
+                    })
+        }) {
+            return Err("Refresh the original component before saving".into());
+        }
+    }
     let payload = serde_json::json!({
-        "dir": dir, "slug": slug, "replace": replace,
+        "dir": dir, "slug": slug, "expected": expected,
         "component.yml": yaml, "twig": twig, "css": css,
     })
     .to_string();

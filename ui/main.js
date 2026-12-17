@@ -373,7 +373,8 @@ function mcp() {
  <div class="row">${button('copyConfig', 'Copy configuration', 'outline', 'copy')}${button('saveConfig', 'Save JSON', 'outline', 'download')}</div></div>
  <div class="row">${button('cancel', 'Close')}${button('testMcp', 'Test connection', 'primary', 'plug')}</div></div>`)
   const report = $('verified')
-  let checked, generation=0
+  let checked,
+    generation = 0
   function reset() {
     generation++
     $('instructions').hidden = true
@@ -387,7 +388,7 @@ function mcp() {
   function config() {
     if (!checked) return
     const spec = { command: checked.command, args: checked.args }
-    const quote = (v) => "'" + v.replaceAll("'","''") + "'"
+    const quote = (v) => "'" + v.replaceAll("'", "''") + "'"
     $('config').value =
       $('client').value === 'claude'
         ? 'claude mcp add --scope user canvasdeck -- ' +
@@ -419,7 +420,7 @@ function mcp() {
   bind('client', config)
   on('testMcp', async () => {
     reset()
-    const ticket=generation
+    const ticket = generation
     $('testMcp').disabled = true
     report.textContent = host
       ? 'Starting the MCP server and scanning ' + host + '…'
@@ -672,51 +673,24 @@ async function openProject(x) {
   await refresh()
   if (p === x) library()
 }
-// Drafts opened from an SSH theme before in-place editing existed are
-// "<name>-copy" drafts with no link. Reattach each to its server component
-// so it can be saved back instead of listing the component twice.
-function linkDrafts() {
-  if (!p.host || !scan) return false
-  let changed = false
-  for (const draft of p.drafts) {
-    if (draft.server || draft.theme === undefined) continue
-    const name = String(draft.slug || '').replace(/-copy$/, '')
-    const c = scan.themes
-      .find((t) => t.path === draft.theme)
-      ?.components.find((x) => x.name === name)
-    if (!c || p.drafts.some((x) => x.server === c.path)) continue
-    draft.server = c.path
-    draft.slug = c.name
-    changed = true
-  }
-  return changed
-}
 function library() {
   if (!p) return projects()
   d = null
   view = 'Components'
-  if (linkDrafts()) save()
   const all = [
-    ...p.drafts.map((draft) => ({
-      draft,
-      // A draft linked to a server component is listed under its theme.
-      source: draft.server
-        ? scan?.themes.find((t) => t.path === draft.theme)?.name || 'Server'
-        : 'Draft',
-    })),
+    ...p.drafts.map((draft) => ({ draft, source: 'Draft' })),
     ...(scan?.themes || []).flatMap((t) =>
-      t.components
-        .filter((c) => !p.drafts.some((x) => x.server === c.path))
-        .map((c) => ({ draft: c, source: t.name, theme: t.path })),
+      t.components.map((c) => ({ draft: c, source: t.name, theme: t.path })),
     ),
   ]
   shell(
     'Components',
     `<div class="tabs"><button class="active">Components</button>${button('assets', 'Theme and fields')}</div>
- <section class="panel stack"><div class="row">${input('search', 'Component name', '', 'placeholder="Search components"')}${select('filter', 'Provider', [['', 'All providers'], ...Array.from(new Set(all.map((x) => x.source)), (s) => [s, s])], '')}</div>
+ <section class="panel stack">${scan?.incomplete ? '<p class="notice error">Some project files could not be read. Check file sizes and permissions.</p>' : ''}<div class="row">${themeChoice()}${input('search', 'Component name', '', 'placeholder="Search components"')}${select('filter', 'Provider', [['', 'All providers'], ...Array.from(new Set(all.map((x) => x.source)), (s) => [s, s])], '')}</div>
  <div id="results"></div></section>`,
     button('new', 'Add component', 'primary', 'plus'),
   )
+  wireTheme()
   on('assets', resources)
   function list() {
     const rows = all
@@ -727,19 +701,19 @@ function library() {
           (!$('filter').value || s === $('filter').value),
       )
     $('results').innerHTML = rows.length
-      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined || p.host ? 'Edit' : 'Open as draft', 'outline')}</td></tr>`).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined ? 'Edit' : 'Open as draft', 'outline')}</td></tr>`).join('')}</tbody></table>`
       : `<div class="empty"><h3>${all.length ? 'No matching components' : 'No components yet'}</h3><p>${!p.root || scan ? 'Add a component or import existing markup.' : 'Reconnect to see components on disk.'}</p></div>`
     rows.forEach(([, s, i]) =>
       on('edit' + i, () => {
         const { draft, theme } = all[i]
         if (theme === undefined) edit(draft)
-        else if (p.host) {
-          // SSH components are edited in place and saved back to the server.
-          const server = draft.path
-          const open = p.drafts.find((x) => x.server === server)
-          if (open) edit(open)
-          else addDraft({ ...draft, slug: draft.name, theme, server })
-        } else addDraft({ ...draft, slug: draft.name + '-copy', theme })
+        else
+          addDraft({
+            ...draft,
+            slug: draft.name + '-copy',
+            theme,
+            ...(p.host ? { server: draft.path, verifiedSource: true } : {}),
+          })
       }),
     )
   }
@@ -824,7 +798,13 @@ function fields(c) {
 function addDraft(c) {
   const draft = {
     ...c,
-    original: { yaml: c.yaml, twig: c.twig, css: c.css },
+    theme: c.theme ?? activeTheme(),
+    original: {
+      yaml: c.yaml,
+      twig: c.twig,
+      css: c.css,
+      theme: c.theme ?? activeTheme(),
+    },
     values: { en: {}, ar: {} },
     id: crypto.randomUUID(),
   }
@@ -853,7 +833,7 @@ function create() {
   shell(
     'Create component',
     `<div class="tabs">${modes.map((s) => button('mode' + s, s, source === s ? 'active' : '')).join('')}</div>
- <section class="panel stack">${input('name', 'Component name (optional)', '', 'placeholder="Event spotlight"')}
+ <section class="panel stack">${themeChoice()}${scan?.themes.length ? '<label><input type="checkbox" id="customCss"> Include additional component CSS from this source</label>' : ''}${input('name', 'Component name (optional)', '', 'placeholder="Event spotlight"')}
  ${source === 'SDC' ? input('sdc', 'Select a .component.yml, .twig and optional .css together', '', 'type="file" multiple accept=".yml,.twig,.css"') : area('brief', label, p.briefs?.[source] || '', 8, source === 'HTML' || source === 'Twig' ? 'code' : '')}
  ${source === 'Screenshot' ? input('image', 'Reference image', '', 'type="file" accept="image/png,image/jpeg,image/webp"') : ''}
  <div class="notice">${source === 'Brief' && (!db.provider || db.provider === 'offline') ? 'Offline templates recognize common patterns such as event, pricing, profile and hero. Try “Dark event card with date, location and a green button”.' : source === 'Figma' ? 'Imports text, basic fills and layout. URLs use the Figma API. Images and effects are omitted.' : source === 'Screenshot' ? 'Select a vision model in Settings. The image and instructions will be sent to that provider.' : source === 'Brief' ? 'This brief will be sent to ' + esc(providerLabel()) + '.' : 'Imported source stays local. Check any Drupal-specific filters in the original theme.'}</div>
@@ -867,6 +847,7 @@ function create() {
       create()
     }),
   )
+  wireTheme()
   on('back', library)
   on('configure', settings)
   bind('brief', (v) => {
@@ -936,6 +917,10 @@ function create() {
         doc.name = name
         c.yaml = stringify(doc)
       }
+      if ($('customCss') && !$('customCss').checked && kind !== 'SDC') {
+        c.suggestedCss = c.css
+        c.css = ''
+      }
       addDraft(c)
     } catch (e) {
       if ($('problem')) $('problem').textContent = describe(e)
@@ -943,7 +928,32 @@ function create() {
   })
 }
 // The scanned themes let previews resolve includes and load theme CSS.
-const themeContext = (c) => ({ themes: scan?.themes || [], theme: c.theme })
+function activeTheme() {
+  return (
+    scan?.themes.find((t) => t.path === p?.activeTheme)?.path ??
+    scan?.themes[0]?.path
+  )
+}
+const themeContext = (c) => ({
+  themes: scan?.themes || [],
+  theme: c.theme ?? d?.theme ?? activeTheme(),
+})
+function themeChoice() {
+  return scan?.themes.length
+    ? select(
+        'activeTheme',
+        'Preview theme',
+        scan.themes.map((t) => [t.path, t.name]),
+        activeTheme(),
+      )
+    : ''
+}
+function wireTheme() {
+  bind('activeTheme', (v) => {
+    p.activeTheme = v
+    save()
+  })
+}
 function issues() {
   const errors = validate(d, themeContext(d))
   if (!/^[a-z][a-z0-9_-]{0,79}$/.test(d.slug))
@@ -1016,10 +1026,19 @@ function edit(c, section = 'Inputs') {
   const props = fields(d)
   const value = (f) => d.values[locale][f.key] ?? f.value
   const sidebar = `<h3>Component settings</h3><div class="stack">${input('slug', 'Machine name', d.slug)}
- <div id="checks"></div><small>Local schema and Twig checks. Confirm discovery in Drupal after export.</small></div>
+ ${
+   scan?.themes.length
+     ? select(
+         'editTheme',
+         'Preview theme',
+         scan.themes.map((t) => [t.path, t.name]),
+         d.theme ?? activeTheme(),
+       )
+     : ''
+ }<div id="checks"></div><small>Local schema and Twig checks. Confirm discovery in Drupal after export.</small></div>
  <hr><h3>${icon('sparkles')} Assistant</h3><p>${esc(providerLabel())}</p>
  ${db.provider && db.provider !== 'offline' ? area('instruction', 'Request a revision', '', 4) + '<small>Sends this draft’s source and request to your provider. Creates a separate draft.</small>' + button('revise', 'Suggest changes', 'outline') : button('configure', 'Choose an AI provider', 'outline')}
- <hr>${button('duplicate', 'Duplicate draft')}${!p.host && d.theme !== undefined ? button('siteCheck', 'Check installed component', 'outline') : ''}`
+ <hr>${button('duplicate', 'Duplicate draft')}${p.host && d.server && d.verifiedSource ? button('saveServer', 'Protected original…', 'outline') : ''}${!p.host && d.theme !== undefined ? button('siteCheck', 'Check installed component', 'outline') : ''}`
   let controls = ''
   if (tab === 'Inputs')
     controls = `<div class="grid">${props
@@ -1049,6 +1068,8 @@ function edit(c, section = 'Inputs') {
       )}</div><div class="row">${button('addField', 'Add text field', 'outline', 'plus')}${button('defaults', 'Reset values')}${button('examples', 'Use values as examples')}</div>`
   else if (tab === 'Design')
     controls = `<div class="grid">${input('bg', 'Background', d.style?.bg || '#ffffff', 'type="color"')}${input('fg', 'Text', d.style?.fg || '#172033', 'type="color"')}${input('radius', 'Corner radius (px)', d.style?.radius ?? 12, 'type="range" min="0" max="60"')}${input('space', 'Padding (px)', d.style?.space ?? 24, 'type="range" min="0" max="90"')}</div><p>Changes apply to the outer element and are written into the CSS.</p>`
+  else if (tab === 'CSS')
+    controls = `<div class="notice">Project styles load automatically. This optional stylesheet belongs to this component only.</div>${d.suggestedCss && !d.css ? button('suggested', 'Use generated styles', 'outline') : ''}${area('code', 'Additional component CSS', d.css, 12, 'code')}`
   else controls = area('code', tab, d[tab.toLowerCase()], 12, 'code')
   shell(
     d.name,
@@ -1072,16 +1093,25 @@ function edit(c, section = 'Inputs') {
  )}</div>
  <div class="viewport"><iframe sandbox="allow-same-origin" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
     button('back', 'Components', '', 'arrow-left') +
-      (p.host && d.server
-        ? button('export', 'Export as new', '', 'download') +
-          button('saveServer', 'Save to server', 'primary', 'upload')
-        : button('export', 'Export component', 'primary', 'download')),
+      button('export', 'Export new copy', 'primary', 'download'),
     sidebar,
   )
   on('back', library)
   on('configure', settings)
   on('export', exportDialog)
   on('saveServer', saveToServer)
+  on('suggested', () => {
+    if (!d.css) {
+      d.css = d.suggestedCss
+      save()
+      edit(d, 'CSS')
+    }
+  })
+  bind('editTheme', (v) => {
+    d.theme = v
+    save()
+    repaint()
+  })
   on('compare', compare)
   on('siteCheck', () => {
     const slug = d.installed || d.name
@@ -1110,6 +1140,7 @@ function edit(c, section = 'Inputs') {
     copy.name += ' copy'
     copy.id = crypto.randomUUID()
     delete copy.server
+    delete copy.verifiedSource
     p.drafts.unshift(copy)
     save()
     edit(copy)
@@ -1122,7 +1153,14 @@ function edit(c, section = 'Inputs') {
         '\nSource:\n' +
         JSON.stringify({ yaml: d.yaml, twig: d.twig, css: d.css }),
     )
-    if (old === d && view === 'Edit') addDraft(next)
+    if (old === d && view === 'Edit')
+      addDraft({
+        ...next,
+        theme: old.theme,
+        ...(scan?.themes.length
+          ? { suggestedCss: next.css, css: old.css }
+          : {}),
+      })
   })
   for (const s of ['Inputs', 'Design', 'YAML', 'Twig', 'CSS'])
     on('tab' + s, () => edit(d, s))
@@ -1233,8 +1271,8 @@ function edit(c, section = 'Inputs') {
 }
 function exportDialog() {
   const themes = scan?.themes || []
-  modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ...(p.host ? [] : [['@', 'Choose another local folder']])], d.theme)}
- <p class="path">components/${esc(d.slug)}/</p><p>Creates .component.yml, .twig and .css files. Existing components are never overwritten. Review any imported code before installation.</p>
+  modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ['@', 'Choose another local folder']], d.theme)}
+ <p class="path">components/${esc(d.slug)}/</p><p>Creates a new folder with YAML, Twig and optional CSS. Existing components are never overwritten. Review any imported code before installation.</p>
  <p>Preview values stay in the project. Use “Use values as examples” to include them in YAML.</p>
  <div class="row">${button('cancel', 'Cancel')}${button('write', 'Write new files', 'primary')}</div><p id="err" class="error"></p></div>`)
   on('write', async () => {
@@ -1255,7 +1293,9 @@ function exportDialog() {
       toast('Created ' + result)
       if (p.host && choice !== '@') {
         d.theme = choice
-        d.server = result
+        delete d.server
+        delete d.verifiedSource
+        d.installed = d.slug
         d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
         await save()
         await refresh()
@@ -1274,35 +1314,80 @@ function exportDialog() {
   })
 }
 function saveToServer() {
-  const slug = d.server.split('/').pop()
-  modal(`<div class="stack"><h2>Save to server</h2><p>Replace this component’s files on <b>${esc(p.host)}</b>?</p>
- <p class="path">${esc(p.root + '/' + d.server)}/${esc(slug)}.component.yml, .twig${d.css || d.original?.css ? ', .css' : ''}</p>
- <p>The server copy is overwritten. Clear Drupal’s cache to see the change on the site.</p>
- <div class="row">${button('cancel', 'Cancel')}${button('write', 'Save to server', 'primary', 'upload')}</div><p id="err" class="error"></p></div>`)
-  on('write', async () => {
+  if (!p.host || !d.server || !d.verifiedSource || !scan || issues().length)
+    return toast(
+      'Reopen the original component from the project before requesting access.',
+    )
+  const project = p,
+    draft = d,
+    slug = d.server.split('/').pop(),
+    phrase = 'REPLACE ' + p.host + '/' + slug
+  const { yaml, twig, css } = draft
+  const expected = {
+    yaml: d.original.yaml,
+    twig: d.original.twig,
+    css: d.original.css,
+  }
+  const changes = Object.entries({ yaml, twig, css }).filter(
+    ([k, v]) => v !== expected[k],
+  )
+  if (!changes.length) return toast('The source files have not changed.')
+  modal(`<div class="stack"><h2>Protected original</h2>
+  <p class="path">${esc(p.host + ':' + p.root + '/' + d.server)}</p>
+  <p>Export a copy to keep the original intact. Replacing it requires a matching server version, a private backup and an atomic swap on Linux.</p>
+  ${changes.map(([k, v]) => `<details><summary>Review ${esc(k)} · ${expected[k].length} → ${v.length} characters</summary><strong>Original</strong><pre>${esc(expected[k])}</pre><strong>Replacement</strong><pre>${esc(v)}</pre></details>`).join('')}
+  <label><input type="checkbox" id="unlockOnce"> Allow one replacement on this development site</label>
+  <div id="confirmBox" hidden>${input('phrase', 'Type ' + esc(phrase), '', 'autocomplete="off" spellcheck="false"')}</div>
+  <p id="err" role="alert" class="error"></p>
+  <div class="row">${button('cancel', 'Cancel')}${button('write', 'Review in Windows', 'danger outline')}</div></div>`)
+  const toggle = $('unlockOnce'),
+    confirm = $('phrase'),
+    submit = $('write'),
+    dialog = $('modal'),
+    error = $('err')
+  function gate() {
+    $('confirmBox').hidden = !toggle.checked
+    if (!toggle.checked) confirm.value = ''
+    submit.disabled = !toggle.checked || confirm.value !== phrase
+  }
+  gate()
+  toggle.onchange = gate
+  confirm.oninput = gate
+  submit.onclick = async () => {
+    if (submit.disabled || !toggle.checked || confirm.value !== phrase) return
+    const confirmation = confirm.value
+    toggle.checked = false
+    gate()
+    toggle.disabled = true
+    $('cancel').disabled = true
+    dialog.oncancel = (e) => e.preventDefault()
     try {
-      $('write').disabled = true
-      await invoke('install', {
-        root: p.root,
-        theme: d.server,
+      await invoke('replace_once', {
+        root: project.root,
+        host: project.host,
+        dir: draft.server,
         slug,
-        yaml: d.yaml,
-        twig: d.twig,
-        css: d.css,
-        host: p.host,
-        replace: true,
+        yaml,
+        twig,
+        css,
+        expected,
+        enabled: true,
+        confirmation,
       })
-      $('modal').close()
-      d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
+      draft.original = { yaml, twig, css, theme: draft.theme }
       await save()
-      toast('Saved to ' + p.host)
+      dialog.close()
+      toast('Component replaced. Access has been locked again.')
       await refresh()
-      if (view === 'Edit') edit(d, tab)
+      if (d === draft && view === 'Edit') edit(draft, tab)
     } catch (e) {
-      $('write').disabled = false
-      $('err').textContent = describe(e)
+      error.textContent = describe(e)
+    } finally {
+      dialog.oncancel = null
+      toggle.disabled = false
+      if (error.isConnected) $('cancel').disabled = false
     }
-  })
+  }
 }
 async function start() {
   try {

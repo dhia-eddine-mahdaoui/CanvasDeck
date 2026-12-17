@@ -1,3 +1,5 @@
+import { projectCss, previewMarkup } from './theme.js'
+export { projectCss, previewMarkup }
 import { parse, stringify } from 'yaml'
 import Twig from 'twig'
 
@@ -174,7 +176,8 @@ function lambda(params, body) {
   return `'${ARROW}${lambdaIds.get(key)}'`
 }
 const callable = (v) => {
-  const m = typeof plain(v) === 'string' && plain(v).match(/^__canvasdeck_arrow_(\d+)$/)
+  const m =
+    typeof plain(v) === 'string' && plain(v).match(/^__canvasdeck_arrow_(\d+)$/)
   if (m) return lambdas[+m[1]]
   if (typeof v === 'function') return v
   return null
@@ -272,7 +275,12 @@ function shortTernary(code) {
       if (c === '"' || c === "'") i = skipString(code, i) - 1
       else if ('([{'.includes(c)) depth++
       else if (')]}'.includes(c)) depth--
-      else if (!depth && c === '?' && code[i + 1] !== '?' && code[i - 1] !== '?')
+      else if (
+        !depth &&
+        c === '?' &&
+        code[i + 1] !== '?' &&
+        code[i - 1] !== '?'
+      )
         questions++
       else if (!depth && c === ':' && code[i - 1] !== '?') colons++
     }
@@ -293,24 +301,34 @@ function drupalSource(source) {
     .replace(
       /({{|{%)([\s\S]*?)(}}|%})/g,
       (_, open, code, close) =>
-        open + shortTernary(code.includes('=>') ? rewriteArrows(code) : code) + close,
+        open +
+        shortTernary(code.includes('=>') ? rewriteArrows(code) : code) +
+        close,
     )
 }
 
 const translate = (v, args) => {
   let s = String(plain(v) ?? '')
   for (const [k, x] of pairs(args?.[0]))
-    s = s.split(k).join(k[0] === '@' || k[0] === '%' ? escapeHtml(plain(x)) : plain(x))
+    s = s
+      .split(k)
+      .join(k[0] === '@' || k[0] === '%' ? escapeHtml(plain(x)) : plain(x))
   return s
 }
 const filters = {
   filter(v, [f]) {
     const fn = callable(f) || truthy
-    return rebuild(v, pairs(v).filter(([k, x]) => truthy(fn(x, k))))
+    return rebuild(
+      v,
+      pairs(v).filter(([k, x]) => truthy(fn(x, k))),
+    )
   },
   map(v, [f]) {
     const fn = callable(f) || ((x) => x)
-    return rebuild(v, pairs(v).map(([k, x]) => [k, fn(x, k)]))
+    return rebuild(
+      v,
+      pairs(v).map(([k, x]) => [k, fn(x, k)]),
+    )
   },
   reduce(v, [f, initial = null]) {
     const fn = callable(f)
@@ -322,7 +340,8 @@ const filters = {
   },
   t: translate,
   trans: translate,
-  placeholder: (v) => markup(`<em class="placeholder">${escapeHtml(plain(v) ?? '')}</em>`),
+  placeholder: (v) =>
+    markup(`<em class="placeholder">${escapeHtml(plain(v) ?? '')}</em>`),
   clean_class: cleanClass,
   clean_id: cleanClass,
   clean_unique_id: cleanClass,
@@ -330,7 +349,13 @@ const filters = {
   add_suggestion: (v) => v,
   format_date: (v) => v,
   safe_join: (v, [sep = '']) =>
-    markup(pairs(v).map(([, x]) => (x?.twigMarkup ? String(x) : escapeHtml(plain(x) ?? ''))).join(sep)),
+    markup(
+      pairs(v)
+        .map(([, x]) =>
+          x?.twigMarkup ? String(x) : escapeHtml(plain(x) ?? ''),
+        )
+        .join(sep),
+    ),
   without(v, keys = []) {
     const drop = keys.flat(Infinity).map(String)
     if (v instanceof Attribute) {
@@ -338,7 +363,10 @@ const filters = {
       copy.removeAttribute(drop)
       return copy
     }
-    return rebuild(v, pairs(v).filter(([k]) => !drop.includes(String(k))))
+    return rebuild(
+      v,
+      pairs(v).filter(([k]) => !drop.includes(String(k))),
+    )
   },
   add_class: (v) => v,
   set_attribute: (v) => v,
@@ -381,13 +409,15 @@ for (const [name, fn] of Object.entries(functions))
 // Includes, embeds and source() resolve against the scanned theme files:
 // `themes/custom/drp/x.svg`, `@drp/x.html.twig`, `drp:card` and paths
 // relative to the theme. Each resolved file is registered once under an ID
-// derived from its name and content; anything unresolved renders as nothing.
+// scoped to a single compilation. Nested includes can change independently.
 const registered = new Map()
-const hash = (s) => {
-  let h = 5381
-  for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i)
-  return (h >>> 0).toString(36)
-}
+const ids = new Map()
+let registry
+Twig.extend((internals) => {
+  registry = internals.Templates.registry
+  // Dynamic templates may never fall through to Twig's HTTP or filesystem loaders.
+  internals.Templates.loaders = Object.create(null)
+})
 function resolveTemplate(name, themes = [], current) {
   name = String(name).replace(/^\/+/, '')
   const byId = (id) => themes.find((t) => t.id === id)
@@ -408,12 +438,13 @@ function resolveTemplate(name, themes = [], current) {
         if (found !== undefined) return found
       }
   }
-  const own = themes.find((t) => t.path === current)
+  const own = current ? themes.find((t) => t.path === current) : themes[0]
   return file(own, name) ?? file(own, 'templates/' + name)
 }
 function registerTemplate(name, context) {
   const source = resolveTemplate(name, context.themes, context.theme)
-  const id = '__canvasdeck_tpl_' + hash(name + '\0' + (source ?? ''))
+  if (!ids.has(name)) ids.set(name, '__canvasdeck_tpl_' + ids.size)
+  const id = ids.get(name)
   if (!registered.has(id)) {
     // Registered before compiling so a template that includes itself ends.
     registered.set(id, source ?? '')
@@ -453,7 +484,10 @@ function rewriteIncludes(code, context) {
       const id = registerTemplate(lit[2], context)
       rest = `'${id}'` + rest.slice(lit[0].length)
       // Twig allows `only` without `with`; twig.js does not.
-      if (tag[2] === 'include' && /^\s*'[^']*'(\s+ignore missing)?\s+only\s*-?\s*$/.test(rest))
+      if (
+        tag[2] === 'include' &&
+        /^\s*'[^']*'(\s+ignore missing)?\s+only\s*-?\s*$/.test(rest)
+      )
         rest = rest.replace(/\s+only(\s*-?\s*)$/, ' with {} only$1')
       code = tag[0] + rest
     }
@@ -474,17 +508,24 @@ function prepare(source, context = {}) {
         : '{{' + rewriteIncludes(expr, context) + '}}',
   )
 }
-Twig.extendFunction('__canvasdeck_include', (id, vars = {}, withContext = true) =>
-  markup(
-    Twig.twig({ ref: id }).render({
-      ...(withContext === false ? {} : scope),
-      ...Object.fromEntries(pairs(vars)),
-    }),
-  ),
+Twig.extendFunction(
+  '__canvasdeck_include',
+  (id, vars = {}, withContext = true) =>
+    markup(
+      Twig.twig({ ref: id }).render({
+        ...(withContext === false ? {} : scope),
+        ...Object.fromEntries(pairs(vars)),
+      }),
+    ),
 )
-Twig.extendFunction('__canvasdeck_source', (id) => markup(registered.get(id) ?? ''))
+Twig.extendFunction('__canvasdeck_source', (id) =>
+  markup(registered.get(id) ?? ''),
+)
 
 function compile(source, context = {}) {
+  for (const id of ids.values()) delete registry[id]
+  ids.clear()
+  registered.clear()
   return Twig.twig({
     data: prepare(source, context),
     autoescape: true,
@@ -841,8 +882,6 @@ export function fromFigma(json, name) {
 }
 // Global stylesheets of the component's theme (from its info.yml libraries).
 const stubsUsed = new Set()
-const themeCss = (context) =>
-  context.themes?.find((t) => t.path === context.theme)?.css || ''
 export function render(c, values = {}, lang = 'en', context = {}) {
   const ar = /^ar/i.test(lang)
   const template = compile(c.twig, context)
@@ -884,8 +923,7 @@ export function render(c, values = {}, lang = 'en', context = {}) {
       )
       if (!m || attempt > 30) throw e
       const name = m[1] || m[2]
-      if (m[1])
-        Twig.extendFunction(name, () => (stubsUsed.add(name), null))
+      if (m[1]) Twig.extendFunction(name, () => (stubsUsed.add(name), null))
       else Twig.extendFilter(name, (v) => (stubsUsed.add(name), v))
     } finally {
       scope = {}
@@ -895,25 +933,8 @@ export function render(c, values = {}, lang = 'en', context = {}) {
   stubsUsed.clear()
   if (!html.replace(/<!--[\s\S]*?-->/g, '').trim())
     html = `<div style="font:14px/1.5 system-ui;color:#64748b;border:1px dashed #cbd5e1;border-radius:8px;padding:24px;text-align:center">This component rendered no markup with the current values.${used.length ? ` It reads site data through ${used.map((n) => '<code>' + escapeHtml(n) + '</code>').join(', ')}, which only Drupal can provide.` : ''}</div>`
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  doc
-    .querySelectorAll(
-      'script,meta,base,link,iframe,frame,object,embed,portal,animate,animateTransform,set,foreignObject',
-    )
-    .forEach((el) => el.remove())
-  for (const el of doc.querySelectorAll('*'))
-    for (const attr of [...el.attributes]) {
-      if (
-        /^(on|href|xlink:href|action|formaction|target|srcdoc|srcset|ping)/i.test(
-          attr.name,
-        ) ||
-        (attr.name === 'src' &&
-          !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(attr.value))
-      )
-        el.removeAttribute(attr.name)
-    }
   return `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'"><style>@layer canvasdeck-preview{body{margin:0;padding:24px;font:16px/1.5 system-ui;overflow-wrap:anywhere}body>*{margin-inline:auto}}img:not([src]){visibility:hidden}
-${(themeCss(context) + '\n' + c.css).replace(/</g, '\\3c ')}
+${projectCss(context, c)}
 /* The preview frame is sized to its content: no forced scrollbar. */
-html{overflow-y:auto!important;scrollbar-gutter:auto!important}</style></head><body>${doc.body.innerHTML}</body></html>`
+html{overflow-y:auto!important;scrollbar-gutter:auto!important}</style></head><body>${previewMarkup(html, context)}</body></html>`
 }

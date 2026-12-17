@@ -82,18 +82,88 @@ async fn install(
     host: Option<String>,
     replace: Option<bool>,
 ) -> Result<String, String> {
+    if replace.unwrap_or(false) {
+        return Err("Existing components are locked. Export a copy instead.".into());
+    }
     tauri::async_runtime::spawn_blocking(move || match host.as_deref() {
-        Some(host) if !host.is_empty() => remote::write_remote(
-            host,
+        Some(host) if !host.is_empty() => {
+            remote::write_remote(host, &root, &theme, &slug, &yaml, &twig, &css, None)
+        }
+        _ => project::export_component(&root, &theme, &slug, &yaml, &twig, &css),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Only this command can replace an existing component. No ambient unlock flag,
+/// no persisted preference, and no grant to reuse on a subsequent request.
+#[tauri::command]
+async fn replace_once(
+    host: String,
+    root: String,
+    dir: String,
+    slug: String,
+    yaml: String,
+    twig: String,
+    css: String,
+    expected: Value,
+    confirmation: String,
+    enabled: bool,
+) -> Result<String, String> {
+    if host.is_empty()
+        || !enabled
+        || confirmation != format!("REPLACE {host}/{slug}")
+        || !["yaml", "twig", "css"]
+            .iter()
+            .all(|k| expected[*k].is_string())
+        || expected["yaml"].as_str().unwrap().is_empty()
+        || expected["twig"].as_str().unwrap().is_empty()
+        || twig.trim().is_empty()
+        || dir.split('/').next_back() != Some(slug.as_str())
+        || [&root, &dir, &host, &slug]
+            .iter()
+            .any(|s| s.chars().any(char::is_control))
+    {
+        return Err(
+            "Replacement is locked. Reopen the source component and confirm the exact target."
+                .into(),
+        );
+    }
+    project::check_component(&slug, &yaml)?;
+    let changes = [("yaml", &yaml), ("twig", &twig), ("css", &css)]
+        .into_iter()
+        .filter_map(|(k, new)| {
+            let old = expected[k].as_str()?;
+            if old == new {
+                None
+            } else {
+                Some(format!("{k}: {} → {} bytes", old.len(), new.len()))
+            }
+        })
+        .collect::<Vec<_>>();
+    if changes.is_empty() {
+        return Err("No file changes.".into());
+    }
+    let result=rfd::AsyncMessageDialog::new()
+  .set_title("CanvasDeck · Replace once")
+  .set_level(rfd::MessageLevel::Warning)
+  .set_description(format!("Replace this remote component?\n\n{host}:{root}/{dir}\n\n{}\n\nThis changes server code. Only continue on a trusted development site.",changes.join("\n")))
+  .set_buttons(rfd::MessageButtons::YesNo)
+  .show().await;
+    if result != rfd::MessageDialogResult::Yes {
+        return Err("Cancelled. Existing files are locked.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::write_remote(
+            &host,
             &root,
-            &theme,
+            &dir,
             &slug,
             &yaml,
             &twig,
             &css,
-            replace.unwrap_or(false),
-        ),
-        _ => project::export_component(&root, &theme, &slug, &yaml, &twig, &css),
+            Some(&expected),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -108,7 +178,10 @@ fn inbox(root: String, host: Option<String>) -> Result<Vec<Value>, String> {
     }
     if host.is_empty() {
         project::workspace(dir.to_str().ok_or("Invalid path")?)?;
-    } else if fs::symlink_metadata(&dir).map_err(|e| e.to_string())?.is_symlink() {
+    } else if fs::symlink_metadata(&dir)
+        .map_err(|e| e.to_string())?
+        .is_symlink()
+    {
         return Err("Unsafe proposal inbox".into());
     }
     let mut proposals = vec![];
@@ -169,6 +242,7 @@ fn main() {
             folder,
             discover,
             install,
+            replace_once,
             inbox,
             site::canvas_status,
             remote::ssh_hosts,

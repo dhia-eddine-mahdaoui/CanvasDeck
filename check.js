@@ -15,7 +15,10 @@ for (const folder of [
   join(root, 'config/sync'),
 ])
   mkdirSync(folder, { recursive: true })
-writeFileSync(join(theme, 'summit.info.yml'), 'name: Summit\ntype: theme\n')
+writeFileSync(
+  join(theme, 'summit.info.yml'),
+  'name: Summit\ntype: theme\nlibraries:\n  - summit/global\n',
+)
 writeFileSync(
   join(component, 'alert.component.yml'),
   'name: Alert\nprops:\n  type: object\n  properties:\n    message:\n      title: Message\n      type: string\n      examples: [Welcome]\n',
@@ -25,6 +28,14 @@ writeFileSync(join(component, 'alert.css'), ':root { --brand-color: red }')
 writeFileSync(
   join(root, 'config/sync/field.field.node.page.field_news.yml'),
   'field_name: field_news',
+)
+writeFileSync(
+  join(theme, 'summit.libraries.yml'),
+  'global:\n  css:\n    theme:\n      global.css: {}',
+)
+writeFileSync(
+  join(theme, 'global.css'),
+  '/*' + 'a'.repeat(1100000) + '*/ h2 {color:rgb(71, 65, 193)}',
 )
 const exe = resolve(
   process.env.CARGO_TARGET_DIR || 'src-tauri/target',
@@ -156,6 +167,34 @@ async function run(reopen) {
     assert.equal(data.themes[0].name, 'Summit')
     assert.equal(data.tokens[0], '--brand-color')
     assert.equal(data.fields[0], 'field_news')
+    await assert.rejects(
+      rpc('install', {
+        root,
+        theme: '',
+        slug: 'alert',
+        host: '',
+        yaml: 'name: Alert',
+        twig: 'change',
+        css: '',
+        replace: true,
+      }),
+      /locked/,
+    )
+    await assert.rejects(
+      rpc('replace_once', {
+        root: '/site',
+        host: 'test',
+        dir: 'components/alert',
+        slug: 'alert',
+        yaml: 'name: Alert',
+        twig: 'change',
+        css: '',
+        enabled: false,
+        confirmation: '',
+        expected: {},
+      }),
+      /locked/,
+    )
     await click('add')
     await fill('projectName', 'Summit')
     await click('open')
@@ -212,6 +251,17 @@ async function run(reopen) {
     await fill('name', 'Workshop')
     await fill('brief', 'Dark event card with location and a green button')
     await click('generate')
+    await page.frameLocator('#preview').locator('h2').waitFor()
+    assert.equal(
+      await page
+        .frameLocator('#preview')
+        .locator('h2')
+        .evaluate((el) => getComputedStyle(el).color),
+      'rgb(71, 65, 193)',
+    )
+    await click('tabCSS')
+    assert.equal(await page.inputValue('#code'), '')
+    await click('tabInputs')
     await fill('field1', 'Winter school')
     await preview.getByText('Winter school').waitFor()
     await click('tabDesign')

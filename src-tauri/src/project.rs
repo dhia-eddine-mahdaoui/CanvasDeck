@@ -74,9 +74,78 @@ struct Scan {
     tokens: BTreeSet<String>,
     visited: usize,
     bytes: usize,
+    incomplete: bool,
+}
+
+const MIB: usize = 1024 * 1024;
+fn mime(ext: &str) -> Option<&'static str> {
+    Some(match ext {
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        _ => return None,
+    })
 }
 
 impl Scan {
+    fn skip(&mut self, theme: Option<usize>) {
+        self.incomplete = true;
+        if let Some(i) = theme {
+            self.themes[i]["incomplete"] = json!(true);
+        }
+    }
+    fn reserve(&mut self, amount: usize, theme: Option<usize>) -> bool {
+        if amount > 64 * MIB - self.bytes {
+            self.skip(theme);
+            return false;
+        }
+        self.bytes += amount;
+        true
+    }
+    fn load(
+        &mut self,
+        path: &Path,
+        theme: Option<usize>,
+        limit: usize,
+        binary: Option<&str>,
+    ) -> Option<String> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let result = (|| {
+            let m = fs::symlink_metadata(path).ok()?;
+            if linked(&m)
+                || !m.is_file()
+                || m.len() > limit as u64
+                || m.len() > (64 * MIB - self.bytes) as u64
+            {
+                return None;
+            }
+            let mut data = Vec::new();
+            fs::File::open(path)
+                .ok()?
+                .take((limit + 1) as u64)
+                .read_to_end(&mut data)
+                .ok()?;
+            if data.len() > limit {
+                return None;
+            }
+            let text = match binary {
+                Some(kind) => format!("data:{kind};base64,{}", STANDARD.encode(data)),
+                None => String::from_utf8(data).ok()?,
+            };
+            self.reserve(text.len() + 64, theme).then_some(text)
+        })();
+        if result.is_none() {
+            self.skip(theme);
+        }
+        result
+    }
     fn visit(
         &mut self,
         root: &Path,
@@ -85,25 +154,32 @@ impl Scan {
         depth: usize,
     ) -> Result<(), String> {
         if depth > 24 {
+            self.skip(parent);
             return Ok(());
         }
         let mut files = Vec::new();
         let mut dirs = Vec::new();
+        let mut missed = false;
         for entry in fs::read_dir(dir).map_err(err)? {
             self.visited += 1;
             if self.visited > 100_000 {
                 return Err("Select a smaller Drupal project or theme".into());
             }
             let entry = entry.map_err(err)?;
-            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(name) = entry.file_name().into_string() else {
+                missed = true;
+                continue;
+            };
             if name.starts_with('.') {
                 continue;
             }
             let path = entry.path();
             let Ok(m) = fs::symlink_metadata(&path) else {
+                missed = true;
                 continue;
             };
             if linked(&m) {
+                missed = true;
                 continue;
             }
             if m.is_dir() {
@@ -111,7 +187,7 @@ impl Scan {
                     name.as_str(),
                     "vendor" | "node_modules" | "core" | "target" | "files" | "cache" | "tests"
                 ) {
-                    dirs.push(path);
+                    dirs.push(path)
                 }
             } else if m.is_file() {
                 files.push((name, path));
@@ -124,48 +200,136 @@ impl Scan {
             let Some(id) = name.strip_suffix(".info.yml") else {
                 continue;
             };
-            let Some(info) = read(path) else { continue };
+            let Some(info) = self.load(path, parent, MIB, None) else {
+                continue;
+            };
             if prop(&info, "type").as_deref() == Some("theme") {
-                theme = Some(self.themes.len());
-                self.themes.push(json!({"id":id,"name":prop(&info,"name").unwrap_or_else(||id.into()),"path":relative(root,dir),"components":[]}));
+                let i = self.themes.len();
+                theme = Some(i);
+                let label = prop(&info, "name").unwrap_or_else(|| id.into());
+                let rel = relative(root, dir);
+                if !self.reserve(label.len() + rel.len() + id.len() + 256, parent) {
+                    return Ok(());
+                }
+                self.themes.push(json!({"id":id,"name":label,"path":rel,"components":[],"styles":{},"files":{},"librariesYaml":"","incomplete":false}));
+                self.themes[i]["info"] = Value::String(info);
+                let libs = dir.join(format!("{id}.libraries.yml"));
+                if !matches!(fs::symlink_metadata(&libs),Err(e) if e.kind()==std::io::ErrorKind::NotFound)
+                {
+                    if let Some(value) = self.load(&libs, theme, MIB, None) {
+                        self.themes[i]["librariesYaml"] = Value::String(value)
+                    }
+                }
                 break;
             }
         }
-        for (name, path) in files {
+        if missed {
+            self.skip(theme)
+        }
+        let rel = relative(root, dir);
+        let prefix = theme
+            .map(|i| {
+                let base = self.themes[i]["path"].as_str().unwrap();
+                let sub = rel.strip_prefix(base).unwrap().trim_start_matches('/');
+                if sub.is_empty() {
+                    String::new()
+                } else {
+                    format!("{sub}/")
+                }
+            })
+            .unwrap_or_default();
+        for (name, path) in &files {
             if name.ends_with(".yml")
                 && (name.starts_with("field.field.") || name.starts_with("field.storage."))
             {
-                if let Some(field) = read(&path).and_then(|s| prop(&s, "field_name")) {
+                if let Some(field) = self
+                    .load(path, theme, MIB, None)
+                    .and_then(|s| prop(&s, "field_name"))
+                {
                     self.fields.insert(field);
                 }
             }
-            if name.ends_with(".css") {
-                if let Some(css) = read(&path) {
-                    for tail in css.split("--").skip(1) {
-                        let token = tail
-                            .split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
-                            .next()
-                            .unwrap_or("");
-                        if !token.is_empty() && tail[token.len()..].trim_start().starts_with(':') {
-                            self.tokens.insert(format!("--{token}"));
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let binary = mime(&ext);
+            let css = ext == "css";
+            if !css
+                && (theme.is_none()
+                    || (binary.is_none() && !matches!(ext.as_str(), "svg" | "twig")))
+            {
+                continue;
+            }
+            let Some(data) = self.load(path, theme, if css { 8 * MIB } else { MIB }, binary) else {
+                continue;
+            };
+            if css {
+                for tail in data.split("--").skip(1) {
+                    let token = tail
+                        .split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+                        .next()
+                        .unwrap_or("");
+                    if token.len() <= 256
+                        && !token.is_empty()
+                        && tail[token.len()..].trim_start().starts_with(':')
+                    {
+                        if self.tokens.len() >= 16384 {
+                            self.skip(theme);
+                            break;
                         }
+                        self.tokens.insert(format!("--{token}"));
                     }
                 }
             }
-            if let (Some(i), Some(id)) = (theme, name.strip_suffix(".component.yml")) {
-                let Some(yaml) = read(&path) else { continue };
-                let twig = read(&dir.join(format!("{id}.twig"))).unwrap_or_default();
-                let css = read(&dir.join(format!("{id}.css"))).unwrap_or_default();
-                self.bytes += yaml.len() + twig.len() + css.len();
-                if self.bytes > 32 * 1024 * 1024 {
-                    return Err("Select a smaller theme".into());
+            if let Some(i) = theme {
+                let key = format!("{prefix}{name}");
+                if self.reserve(key.len(), theme) {
+                    self.themes[i][if css { "styles" } else { "files" }][key] = Value::String(data);
                 }
+            }
+        }
+        if let Some(i) = theme {
+            for (name, path) in files {
+                let Some(id) = name.strip_suffix(".component.yml") else {
+                    continue;
+                };
+                let Some(yaml) = self.load(&path, theme, MIB, None) else {
+                    continue;
+                };
+                let Some(twig) = self.themes[i]["files"]
+                    .get(format!("{prefix}{id}.twig"))
+                    .and_then(Value::as_str)
+                else {
+                    self.skip(theme);
+                    continue;
+                };
+                let css = match self.themes[i]["styles"]
+                    .get(format!("{prefix}{id}.css"))
+                    .and_then(Value::as_str)
+                {
+                    Some(css) => css,
+                    None if matches!(fs::symlink_metadata(dir.join(format!("{id}.css"))),Err(e) if e.kind()==std::io::ErrorKind::NotFound) => {
+                        ""
+                    }
+                    None => {
+                        self.skip(theme);
+                        continue;
+                    }
+                };
+                let size = twig.len() + css.len() + id.len() + rel.len() + 128;
+                if size > 64 * MIB - self.bytes {
+                    self.skip(theme);
+                    continue;
+                }
+                self.bytes += size;
+                let mut component = json!({"name":id,"path":rel,"twig":twig,"css":css});
+                component["yaml"] = Value::String(yaml);
                 self.themes[i]["components"]
                     .as_array_mut()
                     .unwrap()
-                    .push(json!({
-                        "name":id,"path":relative(root,dir),"yaml":yaml,"twig":twig,"css":css
-                    }));
+                    .push(component);
             }
         }
         for sub in dirs {
@@ -174,7 +338,6 @@ impl Scan {
         Ok(())
     }
 }
-
 pub fn discover(root: &str) -> Result<Value, String> {
     let base = workspace(root)?;
     let marker = |s: &str| fs::symlink_metadata(base.join(s)).is_ok_and(|m| !linked(&m));
@@ -193,11 +356,12 @@ pub fn discover(root: &str) -> Result<Value, String> {
     };
     let display = base.to_string_lossy();
     let display = display.strip_prefix(r"\\?\").unwrap_or(&display);
-    Ok(
-        json!({"root":display,"environment":environment,"themes":scan.themes,"fields":scan.fields,"tokens":scan.tokens}),
-    )
+    let mut result = json!({"root":display,"environment":environment,"fields":scan.fields,"tokens":scan.tokens,"incomplete":scan.incomplete});
+    result["themes"] = Value::Array(scan.themes);
+    Ok(result)
 }
 
+#[cfg(windows)]
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// Where MCP proposals for a project wait for review. Local projects keep
@@ -296,23 +460,37 @@ pub fn export_component(
     if fs::symlink_metadata(&dest).is_ok() {
         return Err("Component already exists".into());
     }
+    #[cfg(windows)]
     let stage = dir.join(format!(
         ".canvasdeck-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
+    #[cfg(not(windows))]
+    let stage = dest.clone();
     fs::create_dir(&stage).map_err(err)?;
+    let mut created = Vec::new();
     let result = (|| {
         use std::io::Write;
         for (ext, text) in [("component.yml", yaml), ("twig", twig), ("css", css)] {
-            let mut file = fs::File::create_new(stage.join(format!("{slug}.{ext}")))?;
+            if ext == "css" && text.trim().is_empty() {
+                continue;
+            }
+            let path = stage.join(format!("{slug}.{ext}"));
+            let mut file = fs::File::create_new(&path)?;
+            created.push(path);
             file.write_all(text.as_bytes())?;
             file.sync_all()?;
         }
-        fs::rename(&stage, &dest)
+        #[cfg(windows)]
+        fs::rename(&stage, &dest)?;
+        Ok::<(), std::io::Error>(())
     })();
     if let Err(e) = result {
-        let _ = fs::remove_dir_all(&stage);
+        for path in created {
+            let _ = fs::remove_file(path);
+        }
+        let _ = fs::remove_dir(&stage);
         return Err(err(e));
     }
     Ok(relative(&base, &dest))
@@ -355,6 +533,40 @@ mod tests {
         assert_eq!(scan["themes"][0]["components"][0]["twig"], "{{ title }}");
         assert_eq!(scan["tokens"][0], "--accent");
         assert_eq!(scan["fields"][0], "field_title");
+        fs::write(theme.join("demo.libraries.yml"), "global: {}").unwrap();
+        fs::write(theme.join("icon.png"), [1, 2, 3]).unwrap();
+        fs::write(theme.join("icon.svg"), "<svg/>").unwrap();
+        fs::write(theme.join("large.css"), vec![b' '; 2 * MIB]).unwrap();
+        export_component(r, t, "plain", "name: Plain", "<div/>", "").unwrap();
+        assert!(!theme.join("components/plain/plain.css").exists());
+        fs::create_dir(theme.join("components/taken")).unwrap();
+        assert!(export(t, "taken").is_err());
+        assert_eq!(
+            fs::read_dir(theme.join("components/taken"))
+                .unwrap()
+                .count(),
+            0
+        );
+        let inventory = discover(r).unwrap();
+        let item = &inventory["themes"][0];
+        assert_eq!(item["incomplete"], false);
+        assert_eq!(item["librariesYaml"], "global: {}");
+        assert_eq!(item["files"]["icon.png"], "data:image/png;base64,AQID");
+        assert_eq!(item["files"]["icon.svg"], "<svg/>");
+        assert_eq!(item["styles"]["large.css"].as_str().unwrap().len(), 2 * MIB);
+        assert_eq!(
+            item["styles"]["components/card/card.css"],
+            ":root { --accent: red }"
+        );
+        fs::File::create(theme.join("components/card/card.css"))
+            .unwrap()
+            .set_len((8 * MIB + 1) as u64)
+            .unwrap();
+        fs::write(theme.join("components/plain/plain.twig"), [255]).unwrap();
+        let partial = discover(r).unwrap();
+        assert_eq!(partial["incomplete"], true);
+        assert_eq!(partial["themes"][0]["incomplete"], true);
+        assert_eq!(partial["themes"][0]["components"], json!([]));
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -184,10 +184,7 @@ fn main() -> io::Result<()> {
             cache: None,
         },
         [root] => {
-            if !Path::new(root).is_absolute()
-                || root.starts_with(r"\\")
-                || root.starts_with("//")
-            {
+            if !Path::new(root).is_absolute() || root.starts_with(r"\\") || root.starts_with("//") {
                 return Err(io::Error::other(
                     "Expected an absolute local project path without links",
                 ));
@@ -198,11 +195,9 @@ fn main() -> io::Result<()> {
                 cache: None,
             }
         }
-        _ => {
-            return Err(io::Error::other(
-                "Usage: canvasdeck-mcp <absolute project path> | --ssh <host> <absolute remote path>",
-            ))
-        }
+        _ => return Err(io::Error::other(
+            "Usage: canvasdeck-mcp <absolute project path> | --ssh <host> <absolute remote path>",
+        )),
     };
     if let Err(e) = target.scan() {
         return Err(io::Error::other(e));

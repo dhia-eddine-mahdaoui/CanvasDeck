@@ -72,8 +72,7 @@ fn handshake(mut input: ChildStdin, output: ChildStdout) -> Result<(Vec<String>,
 
 fn check(root: String, host: String) -> Result<Value, String> {
     let args: Vec<String> = if host.is_empty() {
-        if !Path::new(&root).is_absolute() || root.starts_with(r"\\") || root.starts_with("//")
-        {
+        if !Path::new(&root).is_absolute() || root.starts_with(r"\\") || root.starts_with("//") {
             return Err("Choose an absolute local project directory".into());
         }
         vec![root]
