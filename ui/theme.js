@@ -125,12 +125,13 @@ export function projectCss(context = {}, component) {
       }
     }
   }
-  for (const { t, info } of list) {
-    const before = output.length
-    if (Array.isArray(info.libraries))
-      info.libraries.forEach((id) => library(t, id))
-    if (!output.slice(before).some(Boolean)) output.push(sheet(t, '', t.css))
-  }
+  if (!context.customOnly)
+    for (const { t, info } of list) {
+      const before = output.length
+      if (Array.isArray(info.libraries))
+        info.libraries.forEach((id) => library(t, id))
+      if (!output.slice(before).some(Boolean)) output.push(sheet(t, '', t.css))
+    }
   function componentPath(t, c) {
     const name = c.path && c.name ? c.name : c.slug || c.name
     const keys = Object.keys(t?.styles || {})
@@ -140,21 +141,35 @@ export function projectCss(context = {}, component) {
       ) || 'components/' + name + '/' + name + '.css'
     )
   }
-  for (const { t } of list) {
-    for (const c of t.components || []) {
-      if (
-        component &&
-        t === current &&
-        ((component.path && component.path === c.path) ||
-          (c.slug || c.name) === (component.slug || component.name))
-      )
-        continue
-      output.push(sheet(t, componentPath(t, c), c.css || undefined))
+  if (!context.customOnly)
+    for (const { t } of list) {
+      for (const c of t.components || []) {
+        if (
+          component &&
+          t === current &&
+          ((component.path && component.path === c.path) ||
+            (c.slug || c.name) === (component.slug || component.name))
+        )
+          continue
+        output.push(
+          sheet(
+            t,
+            componentPath(t, c),
+            t.styles?.[componentPath(t, c)] ?? c.css,
+          ),
+        )
+      }
     }
-  }
   if (component)
     output.push(
-      sheet(current, componentPath(current, component), component.css ?? ''),
+      sheet(
+        current,
+        componentPath(current, component),
+        component.original?.css === component.css && component.path
+          ? (current?.styles?.[componentPath(current, component)] ??
+              component.css)
+          : (component.css ?? ''),
+      ),
     )
   return [...new Set(output.filter(Boolean))]
     .join('\n')

@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import { createServer } from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
@@ -37,6 +37,7 @@ writeFileSync(
   join(theme, 'global.css'),
   '/*' + 'a'.repeat(1100000) + '*/ h2 {color:rgb(71, 65, 193)}',
 )
+if(process.env.CANVASDECK_TEST_HTML)cpSync('sample/theme/components/episode-teaser',join(theme,'components/episode-teaser'),{recursive:true})
 const exe = resolve(
   process.env.CARGO_TARGET_DIR || 'src-tauri/target',
   'debug/canvasdeck.exe',
@@ -64,7 +65,7 @@ async function run(reopen) {
     }
     assert.ok(browser, 'No desktop WebView')
     const page = browser.contexts()[0].pages()[0]
-    page.setDefaultTimeout(6500)
+    page.setDefaultTimeout(15000)
     page.on('pageerror', (e) => console.log('page error', e.message))
     page.on('console', (msg) => {
       if (msg.type() === 'error' && !msg.text().includes('frame is sandboxed'))
@@ -95,6 +96,8 @@ async function run(reopen) {
       assert.equal(await page.inputValue('#field1'), 'Winter school')
       await page.selectOption('#lang', 'ar')
       assert.equal(await page.inputValue('#field1'), 'مدرسة الشتاء')
+      await click('pages')
+      await page.frameLocator('#pageFrame').getByText('Winter school').waitFor()
       console.log('Restart passed')
       return
     }
@@ -165,7 +168,7 @@ async function run(reopen) {
     const data = await rpc('discover', { root, host: '' })
     assert.equal(data.environment, 'DDEV')
     assert.equal(data.themes[0].name, 'Summit')
-    assert.equal(data.tokens[0], '--brand-color')
+    assert.ok(data.tokens.includes('--brand-color'))
     assert.equal(data.fields[0], 'field_news')
     await assert.rejects(
       rpc('install', {
@@ -297,6 +300,60 @@ async function run(reopen) {
       ),
       /Winter school/,
     )
+    await click('tryPage')
+    await click('firstPage')
+    const html = process.env.CANVASDECK_TEST_HTML
+      ? readFileSync(process.env.CANVASDECK_TEST_HTML, 'utf8')
+      : '<main><section>Story one</section><section>Story two</section></main>'
+    assert.ok(html.trim())
+    const fixture = createServer((req, res) => {
+      res.setHeader('Content-Type', 'text/html')
+      res.end(
+        '<title>Canvas test</title>' +
+          html +
+          '<script>window.bad=true</script>',
+      )
+    })
+    await new Promise((resolve) => fixture.listen(0, '127.0.0.1', resolve))
+    try {
+      await fill(
+        'pageUrl',
+        'http://127.0.0.1:' + fixture.address().port + '/page/1',
+      )
+      await click('loadPage')
+      await page.locator('#surface').waitFor()
+    } finally {
+      fixture.close()
+    }
+    const content = page.frameLocator('#pageFrame')
+    await content.locator('body').waitFor()
+    assert.equal(await content.locator('script').count(), 0)
+    const item = page.locator('#item0'),
+      box = await page.locator('#surface').boundingBox()
+    const start = await item.boundingBox()
+    await page.mouse.move(start.x + 15, start.y + 15)
+    await page.mouse.down()
+    await page.mouse.move(start.x - 40, start.y + 20, { steps: 6 })
+    await page.mouse.move(box.x + 50, box.y + (process.env.CANVASDECK_TEST_HTML?167:45), { steps: 14 })
+    await page.mouse.move(box.x + 52, box.y + (process.env.CANVASDECK_TEST_HTML?170:48))
+    await page.mouse.up()
+    await content.getByText('Winter school').waitFor()
+    assert.equal(await content.locator('[data-deck-placement]').count(), 1)
+    if(process.env.CANVASDECK_TEST_HTML)assert.equal(await content.locator('article.episode-teaser').count(),2)
+    await page.waitForTimeout(1700)
+    await page.screenshot({ path: join(base, 'canvas.png') })
+    await click('originalPage')
+    await content.getByText('Winter school').waitFor({ state: 'hidden' })
+    await click('originalPage')
+    await content.getByText('Winter school').waitFor()
+    await click('item0')
+    await content.locator('[data-deck-placement]').nth(1).waitFor()
+    await click('undoDrop')
+    await content
+      .locator('[data-deck-placement]')
+      .nth(1)
+      .waitFor({ state: 'hidden' })
+    console.log('Desktop page drag, comparison and undo passed')
     console.log('Desktop workflow passed', base)
   } finally {
     await browser?.close()

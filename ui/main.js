@@ -1,3 +1,4 @@
+import { pageStudio } from './pages.js'
 import {
   createIcons,
   House,
@@ -171,7 +172,7 @@ function rail() {
  <small>Workspace</small>
  ${nav('projects', 'house', 'Home', view === 'Projects')}
  ${nav('railAdd', 'folder-plus', 'New project')}
- ${p ? nav('library', 'blocks', 'Components', ['Components', 'Edit', 'Create'].includes(view)) + nav('resources', 'layers', 'Theme and fields', view === 'Resources') + nav('railCreate', 'plus', 'Add component') : ''}
+ ${p ? nav('library', 'blocks', 'Components', ['Components', 'Edit', 'Create'].includes(view)) + nav('pages', 'panels-top-left', 'Canvas pages', view === 'Pages') + nav('resources', 'layers', 'Theme and fields', view === 'Resources') + nav('railCreate', 'plus', 'Add component') : ''}
  <small>Connections</small>
  ${nav('railLocal', 'folder-open', 'Open folder')}
  ${nav('railSSH', 'server', 'Browse SSH')}
@@ -203,6 +204,30 @@ function wireRail() {
   on('railMcp', mcp)
   on('railInbox', inbox)
   on('railCreate', () => create())
+  const openPages = () => {
+    const draft = view === 'Edit' ? d : null
+    view = 'Pages'
+    pageStudio({
+      project: p,
+      scan,
+      activeTheme,
+      save,
+      shell,
+      modal,
+      invoke,
+      esc,
+      button,
+      select,
+      on,
+      bind,
+      toast,
+      icon,
+      $,
+      draft,
+    })
+  }
+  on('pages', openPages)
+  on('tryPage', openPages)
   db.projects
     .slice(0, 5)
     .forEach((x, i) => on('recent' + i, () => openProject(x)))
@@ -688,7 +713,8 @@ function library() {
     `<div class="tabs"><button class="active">Components</button>${button('assets', 'Theme and fields')}</div>
  <section class="panel stack">${scan?.incomplete ? '<p class="notice error">Some project files could not be read. Check file sizes and permissions.</p>' : ''}<div class="row">${themeChoice()}${input('search', 'Component name', '', 'placeholder="Search components"')}${select('filter', 'Provider', [['', 'All providers'], ...Array.from(new Set(all.map((x) => x.source)), (s) => [s, s])], '')}</div>
  <div id="results"></div></section>`,
-    button('new', 'Add component', 'primary', 'plus'),
+    button('tryPage', 'Canvas pages', 'outline', 'panels-top-left') +
+      button('new', 'Add component', 'primary', 'plus'),
   )
   wireTheme()
   on('assets', resources)
@@ -1093,6 +1119,7 @@ function edit(c, section = 'Inputs') {
  )}</div>
  <div class="viewport"><iframe sandbox="allow-same-origin" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
     button('back', 'Components', '', 'arrow-left') +
+      button('tryPage', 'Try on page', 'outline', 'panels-top-left') +
       button('export', 'Export new copy', 'primary', 'download'),
     sidebar,
   )
@@ -1270,6 +1297,7 @@ function edit(c, section = 'Inputs') {
   repaint()
 }
 function exportDialog() {
+  const currentDraft=d,currentProject=p
   const themes = scan?.themes || []
   modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ['@', 'Choose another local folder']], d.theme)}
  <p class="path">components/${esc(d.slug)}/</p><p>Creates a new folder with YAML, Twig and optional CSS. Existing components are never overwritten. Review any imported code before installation.</p>
@@ -1289,6 +1317,7 @@ function exportDialog() {
         css: d.css,
         host: choice === '@' ? '' : p.host || '',
       })
+      if(d!==currentDraft||currentProject!==p||view!=='Edit')return
       $('modal').close()
       toast('Created ' + result)
       if (p.host && choice !== '@') {
@@ -1299,14 +1328,14 @@ function exportDialog() {
         d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
         await save()
         await refresh()
-        edit(d, tab)
+        if(view==='Edit'&&d===currentDraft&&p===currentProject)edit(d, tab)
       } else if (!p.host && root === p.root) {
         delete d.path
         d.installed = d.slug
         d.theme = choice === '@' ? '' : choice
         await save()
         await refresh()
-        edit(d, tab)
+        if(view==='Edit'&&d===currentDraft&&p===currentProject)edit(d, tab)
       }
     } catch (e) {
       $('err').textContent = describe(e)

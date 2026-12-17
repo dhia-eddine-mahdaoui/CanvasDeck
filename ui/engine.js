@@ -933,6 +933,7 @@ export function render(c, values = {}, lang = 'en', context = {}) {
   stubsUsed.clear()
   if (!html.replace(/<!--[\s\S]*?-->/g, '').trim())
     html = `<div style="font:14px/1.5 system-ui;color:#64748b;border:1px dashed #cbd5e1;border-radius:8px;padding:24px;text-align:center">This component rendered no markup with the current values.${used.length ? ` It reads site data through ${used.map((n) => '<code>' + escapeHtml(n) + '</code>').join(', ')}, which only Drupal can provide.` : ''}</div>`
+  if (context.skipStyles) return previewMarkup(html, context)
   return `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'"><style>@layer canvasdeck-preview{body{margin:0;padding:24px;font:16px/1.5 system-ui;overflow-wrap:anywhere}body>*{margin-inline:auto}}img:not([src]){visibility:hidden}
 ${projectCss(context, c)}
 /* The preview frame is sized to its content: no forced scrollbar. */

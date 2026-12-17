@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod connect;
+mod pages;
 mod project;
 mod providers;
 mod remote;
@@ -242,6 +243,7 @@ fn main() {
             folder,
             discover,
             install,
+            pages::page_html,
             replace_once,
             inbox,
             site::canvas_status,
