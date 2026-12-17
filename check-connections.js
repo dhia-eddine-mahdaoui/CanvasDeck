@@ -43,7 +43,22 @@ try {
               return {
                 root: args.root,
                 environment: 'SSH',
-                themes: [],
+                themes: [
+                  {
+                    path: 'theme',
+                    name: 'Summit',
+                    id: 'summit',
+                    components: [
+                      {
+                        name: 'card',
+                        path: 'theme/components/card',
+                        yaml: 'name: Card\nprops:\n  type: object\n  properties:\n    title: {type: string, title: Title, examples: [Welcome]}',
+                        twig: '<div>{{ title }}</div>',
+                        css: '',
+                      },
+                    ],
+                  },
+                ],
                 tokens: [],
                 fields: [],
               }
@@ -74,6 +89,24 @@ try {
     await page.innerText('aside'),
     /staging:\/home\/dev\/Drupal site/,
   )
+  await click('edit0')
+  assert.equal(await page.inputValue('#slug'), 'card-copy')
+  await click('tabTwig')
+  await page.fill('#code', '<h2>{{ title }}</h2>')
+  await click('saveServer')
+  assert.ok(await page.isDisabled('#write'))
+  await page.check('#unlockOnce')
+  await page.fill('#phrase', 'wrong')
+  assert.ok(await page.isDisabled('#write'))
+  await page.fill('#phrase', 'REPLACE staging/card')
+  assert.ok(await page.isEnabled('#write'))
+  await click('cancel')
+  await click('saveServer')
+  assert.ok(await page.isDisabled('#write'))
+  assert.ok(!(await page.isChecked('#unlockOnce')))
+  await click('cancel')
+  await click('duplicate')
+  assert.equal(await page.locator('#saveServer').count(), 0)
   await click('home')
   for (const i of [0, 1, 2, 3]) {
     await click('template' + i)

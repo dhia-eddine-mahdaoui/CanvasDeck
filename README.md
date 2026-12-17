@@ -10,7 +10,7 @@ runs approved site checks and writes new component directories.
 2. Choose **New project** to work without a site, or **Open Drupal project** for a trusted directory or SSH alias.
 3. Use **Add component**. Try “Dark event card with location and a green button”, paste HTML or Twig, select matching SDC files, or import a Figma node.
 4. Edit the input values, change colors and spacing under **Design**, or edit YAML, Twig and CSS. Compare the initial source and draft in English or Arabic. Preview values are separate per language. **Use values as examples** updates the shared component YAML.
-5. **Export component** writes three new files under `components/<machine-name>/` in a selected theme or folder. Choose a new name to preserve an existing component. No file overwrite or publication is performed.
+5. Preview the draft on a page under **Canvas pages**. Export only when ready. Export creates a new component directory and refuses existing destinations. CSS is optional.
 6. After Drupal discovers the installed component, use **Check installed component**. Confirm the project before running Drush. A cache rebuild in your development environment may be needed.
 
 A blank project can be connected later. Projects, settings, brief text, source and input values
@@ -40,7 +40,8 @@ Run `npm run test:connections` with Chrome to exercise navigation against a simu
 
 - Local discovery reads theme definitions, SDC manifests, Twig, CSS, exported field YAML and CSS custom property names. It skips links, hidden folders, uploads, core and common dependency folders. IDs and fields come from disk and may differ from active Drupal configuration.
 - DDEV and Docksal use the selected local checkout. The optional status check invokes `ddev drush`, `fin drush` or `php vendor/bin/drush` from the project root. The matching CLI must be reachable from Windows. Discovery does not start containers.
-- SSH projects are edited in place. Opening a theme component edits that component, and **Save to server** replaces its `.component.yml`, `.twig` and `.css` atomically, keeping file permissions. **Export as new** writes a new component into a theme on the server and never overwrites. Use a trusted OpenSSH host or alias with a known host key and non-interactive authentication. The remote host needs Python 3 on a Unix-like system. Clear Drupal's cache to see saved changes on the site.
+- Opening an existing component creates a local draft. Normal exports can only add a new directory. Local originals cannot be overwritten. For a freshly opened SSH original, **Protected original…** lets you review the changes, unlock once, type the displayed host and component phrase and confirm in a native dialog. This does not enable future writes.
+- Remote writes require Python 3 and Linux atomic directory operations. Replacement checks the original sources and requires a backup under ~/.canvasdeck-backups outside the project. Reopen the component if the source changed. Avoid simultaneous writes by other tools during the final check and swap.
 - Previews use the component's theme: the global CSS from its `libraries` (with fonts and CSS images inlined), and `{% include %}`/`{% embed %}` of theme files such as `themes/custom/<theme>/…`, `@<theme>/…` and `<theme>:<component>`. Slots show labelled placeholders. Functions a theme or module defines in PHP render nothing, so content that only Drupal provides (for example slides loaded from site data) is not shown.
 - Local checks cover simple prop schemas, examples and Twig compilation. Only the installed site can confirm Canvas availability. Preview uses Twig.js in a restricted rendering workflow. Drupal filters, nested components, media, external assets and attached libraries may differ or be unavailable. Review imported or generated code before using it. Use trusted projects and templates.
 - Figma import approximates text, fills and frame layout. It accepts node JSON or a selection URL with `FIGMA_TOKEN`. Image assets and effects are omitted.
@@ -60,6 +61,12 @@ to a project you trust it to read. It can call `list_components`, `read_componen
 `propose_component`. New JSON proposals appear in `.canvasdeck-inbox/`. Open **MCP proposals**
 to review one as a draft. The server cannot install proposals.
 
+## Project styles and Canvas pages
+
+Select the matching theme. CanvasDeck reads project CSS including theme libraries, base themes, local imports and component styles within scan limits (8 MiB per CSS file). Connected drafts use project styles by default. Under **Design**, use **Reuse a project class** to apply a class to the root element. Inspect the preview as some selectors need a specific ancestor or state. Enable custom styles only for component-specific changes. Existing source CSS stays with the draft.
+
+Open **Canvas pages** and load a rendered page URL or saved HTML. The URL loader requests the page without browser credentials. For a private page, save its rendered HTML from your browser and import it. Treat the snapshot as local project data. Drag a component into position, compare the original, or undo the drop. Layouts stay on this computer. Scripts and remote assets are disabled, so interactive content and imagery may differ from Drupal. This does not update the site's Canvas layout.
+
 ## Build and test
 
 Use Node.js 22+, Rust 1.91 with the MSVC toolchain, Windows C++ build tools and WebView2.
@@ -68,6 +75,8 @@ Use Node.js 22+, Rust 1.91 with the MSVC toolchain, Windows C++ build tools and 
 npm ci
 npm start
 npm test
+npm run test:connections
+node check-mcp-race.js
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -87,7 +96,7 @@ Outputs are in `src-tauri/target/release` unless you set `CARGO_TARGET_DIR`.
 CanvasDeck and `canvasdeck-mcp.exe` side by side, adds Start menu and uninstall entries,
 and downloads WebView2 if it is missing.
 
-The **Windows installer** GitHub workflow builds the same installer in the cloud. Run it
+The **Windows installer** GitHub workflow verifies the build on main. Only manual builds upload a one-day test artifact. Run it
 from the Actions tab, or push a `v*` tag to attach the installer to a draft release.
 
 The optional [Field Notes sample](sample/theme) and [Docker sandbox](sandbox/README.md)

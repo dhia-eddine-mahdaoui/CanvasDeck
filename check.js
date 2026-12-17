@@ -1,7 +1,13 @@
 import { chromium } from 'playwright'
 import { createServer } from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
@@ -35,9 +41,16 @@ writeFileSync(
 )
 writeFileSync(
   join(theme, 'global.css'),
-  '/*' + 'a'.repeat(1100000) + '*/ h2 {color:rgb(71, 65, 193)}',
+  '/*' +
+    'a'.repeat(1100000) +
+    '*/ h2 {color:rgb(71, 65, 193)} .workshop-style {font:16px/1.5 system-ui;padding:18px 24px;background:#eef2ff;border-radius:12px;margin-block:12px}.workshop-style h2{margin:4px 0}.workshop-style a{display:inline-block;margin-left:18px;color:#2446be}',
 )
-if(process.env.CANVASDECK_TEST_HTML)cpSync('sample/theme/components/episode-teaser',join(theme,'components/episode-teaser'),{recursive:true})
+if (process.env.CANVASDECK_TEST_HTML)
+  cpSync(
+    'sample/theme/components/episode-teaser',
+    join(theme, 'components/episode-teaser'),
+    { recursive: true },
+  )
 const exe = resolve(
   process.env.CARGO_TARGET_DIR || 'src-tauri/target',
   'debug/canvasdeck.exe',
@@ -268,6 +281,9 @@ async function run(reopen) {
     await fill('field1', 'Winter school')
     await preview.getByText('Winter school').waitFor()
     await click('tabDesign')
+    await page.fill('#projectClass', 'workshop-style')
+    await click('applyClass')
+    await preview.locator('.workshop-style').waitFor()
     await page.locator('#radius').press('ArrowRight')
     await click('tabInputs')
     await page.selectOption('#lang', 'ar')
@@ -334,12 +350,20 @@ async function run(reopen) {
     await page.mouse.move(start.x + 15, start.y + 15)
     await page.mouse.down()
     await page.mouse.move(start.x - 40, start.y + 20, { steps: 6 })
-    await page.mouse.move(box.x + 50, box.y + (process.env.CANVASDECK_TEST_HTML?167:45), { steps: 14 })
-    await page.mouse.move(box.x + 52, box.y + (process.env.CANVASDECK_TEST_HTML?170:48))
+    await page.mouse.move(
+      box.x + 50,
+      box.y + (process.env.CANVASDECK_TEST_HTML ? 167 : 45),
+      { steps: 14 },
+    )
+    await page.mouse.move(
+      box.x + 52,
+      box.y + (process.env.CANVASDECK_TEST_HTML ? 170 : 48),
+    )
     await page.mouse.up()
     await content.getByText('Winter school').waitFor()
     assert.equal(await content.locator('[data-deck-placement]').count(), 1)
-    if(process.env.CANVASDECK_TEST_HTML)assert.equal(await content.locator('article.episode-teaser').count(),2)
+    if (process.env.CANVASDECK_TEST_HTML)
+      assert.equal(await content.locator('article.episode-teaser').count(), 2)
     await page.waitForTimeout(1700)
     await page.screenshot({ path: join(base, 'canvas.png') })
     await click('originalPage')

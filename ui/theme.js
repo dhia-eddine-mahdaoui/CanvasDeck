@@ -9,7 +9,7 @@ function read(raw) {
 }
 
 function chain({ themes = [], theme } = {}) {
-  const selected = theme ? themes.find((t) => t.path === theme) : themes[0]
+  const selected = themes.find((t) => t.path === theme) ?? themes[0]
   const result = [],
     seen = new Set()
   for (let t = selected; t && !seen.has(t);) {
@@ -130,7 +130,20 @@ export function projectCss(context = {}, component) {
       const before = output.length
       if (Array.isArray(info.libraries))
         info.libraries.forEach((id) => library(t, id))
-      if (!output.slice(before).some(Boolean)) output.push(sheet(t, '', t.css))
+      if (!output.slice(before).some(Boolean)) {
+        if (t.css) output.push(sheet(t, '', t.css))
+        else if (!info.libraries?.length) {
+          // A standalone theme may ship a compiled sheet without Drupal metadata.
+          for (const path of Object.keys(t.styles || {}))
+            if (
+              !path.startsWith('components/') &&
+              /(?:^|\/)(?:global|main|base|styles?|app|theme|bundle|tokens|variables)(?:\.min)?\.css$/i.test(
+                path,
+              )
+            )
+              output.push(sheet(t, path))
+        }
+      }
     }
   function componentPath(t, c) {
     const name = c.path && c.name ? c.name : c.slug || c.name

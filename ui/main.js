@@ -42,6 +42,7 @@ import {
   importMarkup,
   validate,
   render,
+  projectCss,
   parseFields,
 } from './engine.js'
 
@@ -859,7 +860,7 @@ function create() {
   shell(
     'Create component',
     `<div class="tabs">${modes.map((s) => button('mode' + s, s, source === s ? 'active' : '')).join('')}</div>
- <section class="panel stack">${themeChoice()}${scan?.themes.length ? '<label><input type="checkbox" id="customCss"> Include additional component CSS from this source</label>' : ''}${input('name', 'Component name (optional)', '', 'placeholder="Event spotlight"')}
+ <section class="panel stack">${themeChoice()}${scan?.themes.length && source !== 'SDC' ? '<label><input type="checkbox" id="customCss"> Include additional component CSS from this source</label>' : ''}${input('name', 'Component name (optional)', '', 'placeholder="Event spotlight"')}
  ${source === 'SDC' ? input('sdc', 'Select a .component.yml, .twig and optional .css together', '', 'type="file" multiple accept=".yml,.twig,.css"') : area('brief', label, p.briefs?.[source] || '', 8, source === 'HTML' || source === 'Twig' ? 'code' : '')}
  ${source === 'Screenshot' ? input('image', 'Reference image', '', 'type="file" accept="image/png,image/jpeg,image/webp"') : ''}
  <div class="notice">${source === 'Brief' && (!db.provider || db.provider === 'offline') ? 'Offline templates recognize common patterns such as event, pricing, profile and hero. Try “Dark event card with date, location and a green button”.' : source === 'Figma' ? 'Imports text, basic fills and layout. URLs use the Figma API. Images and effects are omitted.' : source === 'Screenshot' ? 'Select a vision model in Settings. The image and instructions will be sent to that provider.' : source === 'Brief' ? 'This brief will be sent to ' + esc(providerLabel()) + '.' : 'Imported source stays local. Check any Drupal-specific filters in the original theme.'}</div>
@@ -1093,7 +1094,7 @@ function edit(c, section = 'Inputs') {
         '',
       )}</div><div class="row">${button('addField', 'Add text field', 'outline', 'plus')}${button('defaults', 'Reset values')}${button('examples', 'Use values as examples')}</div>`
   else if (tab === 'Design')
-    controls = `<div class="grid">${input('bg', 'Background', d.style?.bg || '#ffffff', 'type="color"')}${input('fg', 'Text', d.style?.fg || '#172033', 'type="color"')}${input('radius', 'Corner radius (px)', d.style?.radius ?? 12, 'type="range" min="0" max="60"')}${input('space', 'Padding (px)', d.style?.space ?? 24, 'type="range" min="0" max="90"')}</div><p>Changes apply to the outer element and are written into the CSS.</p>`
+    controls = `${scan?.themes.length ? '<div class="row"><label>Reuse a project class<input id="projectClass" list="themeClasses" placeholder="Find a class from the selected theme"><datalist id="themeClasses"></datalist></label><button class="outline" id="applyClass">Add to component</button></div>' : ''}<div class="grid">${input('bg', 'Background', d.style?.bg || '#ffffff', 'type="color"')}${input('fg', 'Text', d.style?.fg || '#172033', 'type="color"')}${input('radius', 'Corner radius (px)', d.style?.radius ?? 12, 'type="range" min="0" max="60"')}${input('space', 'Padding (px)', d.style?.space ?? 24, 'type="range" min="0" max="90"')}</div><p>Changes apply to the outer element and are written into the CSS.</p>`
   else if (tab === 'CSS')
     controls = `<div class="notice">Project styles load automatically. This optional stylesheet belongs to this component only.</div>${d.suggestedCss && !d.css ? button('suggested', 'Use generated styles', 'outline') : ''}${area('code', 'Additional component CSS', d.css, 12, 'code')}`
   else controls = area('code', tab, d[tab.toLowerCase()], 12, 'code')
@@ -1134,8 +1135,46 @@ function edit(c, section = 'Inputs') {
       edit(d, 'CSS')
     }
   })
+  function listClasses() {
+    if (!$('themeClasses')) return
+    const css = projectCss(themeContext(d))
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/url\([^)]*\)/g, '')
+    const classes = new Set()
+    for (const group of css.matchAll(/([^{}]+)\{/g)) {
+      for (const m of group[1].matchAll(/\.([a-zA-Z_][a-zA-Z_0-9-]*)/g))
+        classes.add(m[1])
+      if (classes.size >= 3000) break
+    }
+    $('themeClasses').innerHTML = [...classes]
+      .sort()
+      .map((c) => '<option value="' + c + '"></option>')
+      .join('')
+  }
+  listClasses()
+  on('applyClass', () => {
+    const token = $('projectClass').value.trim().replace(/^\./, '')
+    if (!/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(token))
+      return toast('Choose a single class name.')
+    const root = /^(\s*<[a-zA-Z][\w:-]*)([^>]*)>/
+    if (!root.test(d.twig) || root.exec(d.twig)[2].includes('attributes'))
+      return toast('This template has a dynamic root. Add the class in Twig.')
+    d.twig = d.twig.replace(root, (_, tag, attrs) => {
+      if (/\sclass\s*=/.test(attrs)) {
+        if (!/\sclass\s*=\s*["']/.test(attrs))
+          throw Error('Edit the class in Twig.')
+        return (
+          tag + attrs.replace(/(\sclass\s*=\s*["'])/, '$1' + token + ' ') + '>'
+        )
+      }
+      return tag + ' class="' + token + '"' + attrs + '>'
+    })
+    $('projectClass').value = ''
+    changed()
+  })
   bind('editTheme', (v) => {
     d.theme = v
+    listClasses()
     save()
     repaint()
   })
@@ -1264,11 +1303,11 @@ function edit(c, section = 'Inputs') {
   })
   for (const k of ['bg', 'fg', 'radius', 'space'])
     bind(k, (v) => {
-      const match = d.twig.match(/<[\w-]+[^>]*\bclass=["']([a-zA-Z_][\w-]*)/)
-      if (!match) {
-        d.twig = '<div class="deck-' + d.id + '">' + d.twig + '</div>'
-      }
-      const selector = '.' + (match?.[1] || 'deck-' + d.id)
+      // Never assign a design override to a shared theme class.
+      const scope = 'deck-' + d.id
+      if (!d.twig.includes('class="' + scope + '"'))
+        d.twig = '<div class="' + scope + '">' + d.twig + '</div>'
+      const selector = '.' + scope
       const style = (d.style ??= {})
       style[k] = v
       const rules = Object.entries(style)
@@ -1297,7 +1336,8 @@ function edit(c, section = 'Inputs') {
   repaint()
 }
 function exportDialog() {
-  const currentDraft=d,currentProject=p
+  const currentDraft = d,
+    currentProject = p
   const themes = scan?.themes || []
   modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ['@', 'Choose another local folder']], d.theme)}
  <p class="path">components/${esc(d.slug)}/</p><p>Creates a new folder with YAML, Twig and optional CSS. Existing components are never overwritten. Review any imported code before installation.</p>
@@ -1317,7 +1357,7 @@ function exportDialog() {
         css: d.css,
         host: choice === '@' ? '' : p.host || '',
       })
-      if(d!==currentDraft||currentProject!==p||view!=='Edit')return
+      if (d !== currentDraft || currentProject !== p || view !== 'Edit') return
       $('modal').close()
       toast('Created ' + result)
       if (p.host && choice !== '@') {
@@ -1328,14 +1368,16 @@ function exportDialog() {
         d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
         await save()
         await refresh()
-        if(view==='Edit'&&d===currentDraft&&p===currentProject)edit(d, tab)
+        if (view === 'Edit' && d === currentDraft && p === currentProject)
+          edit(d, tab)
       } else if (!p.host && root === p.root) {
         delete d.path
         d.installed = d.slug
         d.theme = choice === '@' ? '' : choice
         await save()
         await refresh()
-        if(view==='Edit'&&d===currentDraft&&p===currentProject)edit(d, tab)
+        if (view === 'Edit' && d === currentDraft && p === currentProject)
+          edit(d, tab)
       }
     } catch (e) {
       $('err').textContent = describe(e)
