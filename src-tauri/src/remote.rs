@@ -6,18 +6,34 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn validate(host: &str, root: &str) -> Result<(), String> {
-    if host.len() > 253
-        || !host
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphanumeric)
-        || !host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-    {
-        return Err("Enter an SSH host alias from your OpenSSH configuration".into());
+fn destination(value: &str) -> Result<(&str, Option<u16>), String> {
+    let invalid =
+        "Enter an SSH alias or user@host with an optional port, such as deploy@example.org:2222";
+    let (target, port) = match value.split_once(':') {
+        Some((target, p)) if p.bytes().all(|b| b.is_ascii_digit()) => (
+            target,
+            Some(p.parse::<u16>().ok().filter(|n| *n > 0).ok_or(invalid)?),
+        ),
+        Some(_) => return Err(invalid.into()),
+        None => (value, None),
+    };
+    let valid = |s: &str| {
+        s.len() <= 253
+            && s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+    };
+    let ok = match target.split_once('@') {
+        Some((user, host)) => valid(user) && valid(host),
+        None => valid(target),
+    };
+    if !ok {
+        return Err(invalid.into());
     }
+    Ok((target, port))
+}
+fn validate(host: &str, root: &str) -> Result<(), String> {
+    destination(host)?;
     if root.len() > 2048
         || !root.starts_with('/')
         || root.split('/').skip(1).any(|part| {
@@ -241,7 +257,11 @@ pub async fn ssh_browse(host: String, path: String) -> Result<Value, String> {
 fn transport(host: &str, root: &str, program: &str) -> Result<Value, String> {
     let encoded: String = root.bytes().map(|b| format!("{b:02x}")).collect();
     let script = format!("root=bytes.fromhex('{encoded}').decode()\n{program}");
+    let (host, port) = destination(host)?;
     let mut cmd = Command::new("ssh");
+    if let Some(port) = port {
+        cmd.arg("-p").arg(port.to_string());
+    }
     cmd.args([
         "-T",
         "-a",
@@ -344,8 +364,24 @@ mod tests {
     }
     #[test]
     fn remote_arguments() {
+        assert_eq!(
+            destination("user@host:2222").unwrap(),
+            ("user@host", Some(2222))
+        );
+        assert!(validate("user@host", "/site").is_ok());
         assert!(validate("demo-1.example", "/srv/my site/web").is_ok());
-        for host in ["", "-oProxyCommand=bad", "user@host", "a b", "a;id", "a\nb"] {
+        for host in [
+            "",
+            "-oProxyCommand=bad",
+            "user@-host",
+            "user@@host",
+            "user@host:0",
+            "host:65536",
+            "a:p",
+            "a b",
+            "a;id",
+            "a\nb",
+        ] {
             assert!(validate(host, "/srv/site").is_err());
         }
         for root in [

@@ -7,6 +7,7 @@
     "build": "node build.js",
     "start": "npm run build && cargo run --manifest-path src-tauri/Cargo.toml --bin canvasdeck",
     "test": "npm run build && cargo build --manifest-path src-tauri/Cargo.toml && node check.js",
+    "test:connections": "npm run build && node check-connections.js",
     "sample": "node sample-build.js && node sample-check.js"
   },
   "dependencies": {

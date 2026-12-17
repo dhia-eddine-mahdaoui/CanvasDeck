@@ -329,10 +329,14 @@ async function startDraft(kind, name, prompt) {
     db.projects.unshift(item)
     await save()
   }
+  db.projects = [item, ...db.projects.filter((x) => x !== item)]
   p = item
   scan = null
   source = kind
-  if (!prompt) return create()
+  if (!prompt) {
+    await save()
+    return create()
+  }
   const c = generate(prompt)
   c.name = name
   const doc = parse(c.yaml)
@@ -402,7 +406,7 @@ function mcp() {
       const result = await invoke('mcp_check', { root })
       if (selected !== root || !report.isConnected) return
       checked = result
-      report.innerHTML = `<div class="notice">Server verified · ${result.tools.length} tools · ${result.count} components</div>`
+      report.innerHTML = `<div class="notice">Server verified · ${result.tools.length} tools · ${result.count} component${result.count === 1 ? '' : 's'}</div>`
       $('instructions').hidden = false
       config()
     } catch (e) {
@@ -445,9 +449,26 @@ function remoteBrowser() {
     err.textContent = ''
   }
   bind('host', clear)
+  host.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      $('browseSSH').click()
+    }
+  })
+  remote.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      $('goPath').click()
+    }
+  })
   on('hosts', async () => {
     try {
-      const aliases = await invoke('ssh_hosts')
+      const aliases = [
+        ...new Set([
+          ...db.projects.map((x) => x.host).filter(Boolean),
+          ...(await invoke('ssh_hosts')),
+        ]),
+      ]
       if (!current()) return
       $('aliases').innerHTML =
         aliases
@@ -537,7 +558,7 @@ function connect(existing, attach = false, sshFirst = false) {
  ${attach ? '' : input('projectName', 'Project name', '', 'placeholder="Website redesign"')}
  ${select('mode', 'Connection', modes, sshFirst ? 'ssh' : modes[0][0])}
  <div id="local" ${blank || sshFirst ? 'hidden' : ''}>${input('path', 'Absolute path to a Drupal root, theme or empty folder')}${button('browse', 'Choose folder', '', 'folder-open')}</div>
- <div id="ssh" ${sshFirst ? '' : 'hidden'}><div class="row">${input('host', 'SSH host or alias', '', 'placeholder="staging"')}${button('hosts', 'Saved hosts', 'outline', 'server')}</div>
+ <div id="ssh" ${sshFirst ? '' : 'hidden'}><div class="row">${input('host', 'Host, alias or user@host:port', '', 'placeholder="deploy@example.org:2222"')}${button('hosts', 'Saved hosts', 'outline', 'server')}</div>
  <div class="row" id="aliases"></div>
  <div class="row">${button('browseSSH', 'Browse home', 'primary', 'folder-open')}<small>Read only · trusted hosts with key access and Python 3</small></div>
  <div id="browser"></div>
@@ -557,7 +578,7 @@ function connect(existing, attach = false, sshFirst = false) {
   })
   on('browse', async () => {
     const result = await invoke('folder')
-    if (result) $('path').value = result
+    if (result && $('path')) $('path').value = result
   })
   on('open', async () => {
     const mode = $('mode').value,
@@ -582,6 +603,8 @@ function connect(existing, attach = false, sshFirst = false) {
       if (attach && item && p !== item)
         return (err.textContent =
           'That directory belongs to a different project.')
+      if (item && !attach)
+        db.projects = [item, ...db.projects.filter((x) => x !== item)]
       if (attach) {
         item = p
         Object.assign(item, { root: result.root, host })

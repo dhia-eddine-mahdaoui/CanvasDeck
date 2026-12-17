@@ -18,11 +18,27 @@ are stored locally as plain JSON under the app’s local data directory in `proj
 Set `CANVASDECK_DATA_DIR` before launch to choose another storage location. Keep credentials out
 of prompts, source and endpoint URLs. Wait for the saved indicator before closing.
 
+## Workspace shortcuts
+
+Use **Ctrl+B** or the sidebar toggle to switch between labels and icons. This preference persists across launches. Use the home page to search recent projects, import a component, or open one of four editable templates in My drafts.
+
+### Browse a remote site
+
+Choose **Browse SSH** and enter a trusted SSH alias or `user@host:port`. The username and port are optional. **Saved hosts** shows prior project hosts and explicit aliases from the main OpenSSH config. Choose an alias or press Enter in the host field to browse home. Navigate with folders, breadcrumbs and Up. Select **Open this folder** when you reach the Drupal root or theme. The manual path field is optional.
+
+Browsing lists up to 300 directories and relevant filenames per folder. Hidden entries and symlinks are omitted. Drupal markers are hints. Remote browsing needs a known host key, non-interactive SSH access and Python 3. There is no password prompt. The connection is read-only.
+
+### Set up MCP
+
+Keep both Windows executables together. Choose **MCP setup**, select a local project or browse to a folder, then use **Test connection**. This performs a real handshake, lists the tools and checks component discovery. Choose standard MCP JSON or VS Code, then copy the configuration or save a new JSON file. Merge the entry into your client settings and reload the client. Existing client files are never overwritten.
+
+Run `npm run test:connections` with Chrome to exercise navigation against a simulated SSH directory tree. The Windows desktop test also verifies the real bundled MCP server and both JSON formats.
+
 ## Projects and compatibility
 
 - Local discovery reads theme definitions, SDC manifests, Twig, CSS, exported field YAML and CSS custom property names. It skips links, hidden folders, uploads, core and common dependency folders. IDs and fields come from disk and may differ from active Drupal configuration.
 - DDEV and Docksal use the selected local checkout. The optional status check invokes `ddev drush`, `fin drush` or `php vendor/bin/drush` from the project root. The matching CLI must be reachable from Windows. Discovery does not start containers.
-- SSH is read-only. Use a trusted OpenSSH alias with a known host key and non-interactive authentication. The remote host needs Python 3 on a Unix-like system. SSH imports can be exported to a local folder.
+- SSH is read-only. Use a trusted OpenSSH host or alias with a known host key and non-interactive authentication. The remote host needs Python 3 on a Unix-like system. SSH imports can be exported to a local folder.
 - Local checks cover simple prop schemas, examples and Twig compilation. Only the installed site can confirm Canvas availability. Preview uses Twig.js in a restricted rendering workflow. Drupal filters, nested components, media, external assets and attached libraries may differ or be unavailable. Review imported or generated code before using it. Use trusted projects and templates.
 - Figma import approximates text, fills and frame layout. It accepts node JSON or a selection URL with `FIGMA_TOKEN`. Image assets and effects are omitted.
 
@@ -36,7 +52,7 @@ Generation sends the brief and optional image to the selected provider. Revision
 send the draft’s YAML, Twig and CSS. Revisions produce separate drafts.
 
 For an existing MCP client, launch `canvasdeck-mcp.exe` as a stdio server with one absolute
-local project directory argument. Settings shows a configuration example. Scope the client
+local project directory argument. MCP setup generates the full configuration. Scope the client
 to a project you trust it to read. It can call `list_components`, `read_component` and
 `propose_component`. New JSON proposals appear in `.canvasdeck-inbox/`. Open **MCP proposals**
 to review one as a draft. The server cannot install proposals.

@@ -707,3 +707,6 @@ dialog:has(#ssh:not([hidden])) {
     padding: 8px 10px;
   }
 }
+.bread #rootDir + button::before {
+  content: none;
+}
