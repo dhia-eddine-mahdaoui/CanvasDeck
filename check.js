@@ -1,0 +1,87 @@
+import { chromium } from 'playwright'
+import { createServer } from 'node:http'
+import { spawn,spawnSync } from 'node:child_process'
+import { mkdtempSync,mkdirSync,writeFileSync,readFileSync } from 'node:fs'
+import { join,resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import assert from 'node:assert/strict'
+const base=mkdtempSync(join(tmpdir(),'deck-test-'))
+const root=join(base,'site'),theme=join(root,'web/themes/custom/summit'),component=join(theme,'components/alert')
+for(const folder of [component,join(root,'.ddev'),join(root,'config/sync')])mkdirSync(folder,{recursive:true})
+writeFileSync(join(theme,'summit.info.yml'),'name: Summit\ntype: theme\n')
+writeFileSync(join(component,'alert.component.yml'),'name: Alert\nprops:\n  type: object\n  properties:\n    message:\n      title: Message\n      type: string\n      examples: [Welcome]\n')
+writeFileSync(join(component,'alert.twig'),'<strong>{{ message }}</strong>')
+writeFileSync(join(component,'alert.css'),':root { --brand-color: red }')
+writeFileSync(join(root,'config/sync/field.field.node.page.field_news.yml'),'field_name: field_news')
+const exe=resolve(process.env.CARGO_TARGET_DIR||'src-tauri/target','debug/canvasdeck.exe')
+const port=24000+Math.floor(Math.random()*10000)
+async function run(reopen){
+ const child=spawn(exe,[],{env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port,WEBVIEW2_USER_DATA_FOLDER:join(base,'profile'),CANVASDECK_DATA_DIR:join(base,'data')},stdio:'inherit'})
+ let browser
+ try{
+ for(let i=0;i<80&&!browser;i++){await new Promise(r=>setTimeout(r,250));try{browser=await chromium.connectOverCDP('http://127.0.0.1:'+port,{timeout:1500})}catch{}}
+ assert.ok(browser,'No desktop WebView')
+ const page=browser.contexts()[0].pages()[0]
+ page.setDefaultTimeout(6500)
+ page.on('pageerror',e=>console.log('page error',e.message))
+ page.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,250))})
+ await page.waitForURL(/tauri[.]/,{timeout:25000});await page.locator('#add').waitFor()
+ console.log((await page.locator('body').innerText()).slice(0,310))
+ const click=id=>page.locator('#'+id).click()
+ const fill=(id,v)=>page.fill('#'+id,v)
+ const rpc=(name,args)=>page.evaluate(([n,a])=>window.__TAURI__.core.invoke(n,a),[name,args])
+ const preview=page.frameLocator('#preview').locator('body')
+ if(reopen){
+  await click('open0');await click('edit0');assert.equal(await page.inputValue('#field1'),'Winter school')
+  console.log('Restart passed');return
+ }
+ const proposal={name:'Notice',slug:'notice',yaml:readFileSync(join(component,'alert.component.yml'),'utf8'),twig:'<p>{{ message }}</p>',css:'p{color:teal}'}
+ const requests=[['initialize',{protocolVersion:'2025-06-18'}],['tools/list',{}],['tools/call',{name:'list_components',arguments:{}}],['tools/call',{name:'propose_component',arguments:proposal}]]
+ const out=spawnSync(join(exe,'..','canvasdeck-mcp.exe'),[root],{input:requests.map(([method,params],id)=>JSON.stringify({jsonrpc:'2.0',id,method,params})).join('\n')+'\n',encoding:'utf8'})
+ assert.equal(out.status,0)
+ const replies=out.stdout.trim().split('\n').map(r=>JSON.parse(r).result)
+ assert.equal(replies[1].tools.length,3);assert.match(replies[2].content[0].text,/alert/);assert.equal(replies[3].isError,false)
+ assert.equal((await rpc('inbox',{root}))[0].slug,'notice')
+ const mock=createServer((req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({message:{content:JSON.stringify(proposal)}}))})
+ await new Promise(resolve=>mock.listen(0,'127.0.0.1',resolve))
+ try{
+  const options={provider:'ollama',endpoint:'http://127.0.0.1:'+mock.address().port,model:'mock',prompt:'Notice',image:null}
+  assert.equal((await rpc('propose',options)).name,'Notice')
+  await assert.rejects(rpc('propose',{...options,endpoint:'https://example.org'}))
+ }finally{mock.close()}
+ console.log('MCP and local provider adapter passed')
+ const data=await rpc('discover',{root,host:''})
+ assert.equal(data.environment,'DDEV');assert.equal(data.themes[0].name,'Summit')
+ assert.equal(data.tokens[0],'--brand-color');assert.equal(data.fields[0],'field_news')
+ await rpc('save',{data:{projects:[{name:'Summit',root,host:'',drafts:[]}]}})
+ await page.reload();await click('open0')
+ await click('edit0');await preview.getByText('Welcome').waitFor()
+ await click('back')
+ for(const [mode,text,expected] of [
+ ['HTML','<h2>Summit news</h2><script>alert(1)</script>','Summit news'],
+ ['Twig','<div>{{ headline }}</div>','Headline'],
+ ['Figma',JSON.stringify({type:'FRAME',children:[{type:'TEXT',characters:'Figma heading'}]}),'Figma heading'],
+ ['SDC','','Welcome']]){
+  await click('new');await click('mode'+mode)
+  if(mode==='SDC')await page.setInputFiles('#sdc',['alert.component.yml','alert.twig','alert.css'].map(f=>join(component,f)))
+  else await fill('brief',text)
+  await click('generate');await preview.getByText(expected).waitFor();await click('back')
+ }
+ console.log('Four import paths passed')
+ await click('new');await click('modeBrief');await fill('name','Workshop');await fill('brief','Dark event card with location and a green button');await click('generate')
+ await fill('field1','Winter school')
+ await preview.getByText('Winter school').waitFor()
+ await click('tabDesign');await page.locator('#radius').press('ArrowRight')
+ await click('tabInputs')
+ await page.selectOption('#lang','ar');await fill('field1','مدرسة الشتاء')
+ await preview.getByText('مدرسة الشتاء').waitFor()
+ await page.selectOption('#lang','en');assert.equal(await page.inputValue('#field1'),'Winter school')
+ await click('examples')
+ await page.locator('main').evaluate(e=>e.scrollTop=0);await page.waitForTimeout(300);await page.screenshot({path:join(base,'editor.png')})
+ await click('export');await click('write')
+ await page.locator('#modal').waitFor({state:'hidden'});await page.locator('#siteCheck').waitFor()
+ assert.match(readFileSync(join(theme,'components/workshop/workshop.component.yml'),'utf8'),/Winter school/)
+ console.log('Desktop workflow passed',base)
+ }finally{await browser?.close();child.kill();await new Promise(r=>setTimeout(r,700))}
+}
+await run(false);await run(true)
