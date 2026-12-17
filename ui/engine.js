@@ -913,5 +913,7 @@ export function render(c, values = {}, lang = 'en', context = {}) {
         el.removeAttribute(attr.name)
     }
   return `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'"><style>@layer canvasdeck-preview{body{margin:0;padding:24px;font:16px/1.5 system-ui;overflow-wrap:anywhere}body>*{margin-inline:auto}}img:not([src]){visibility:hidden}
-${(themeCss(context) + '\n' + c.css).replace(/</g, '\\3c ')}</style></head><body>${doc.body.innerHTML}</body></html>`
+${(themeCss(context) + '\n' + c.css).replace(/</g, '\\3c ')}
+/* The preview frame is sized to its content: no forced scrollbar. */
+html{overflow-y:auto!important;scrollbar-gutter:auto!important}</style></head><body>${doc.body.innerHTML}</body></html>`
 }

@@ -176,7 +176,7 @@ function rail() {
  ${nav('railLocal', 'folder-open', 'Open folder')}
  ${nav('railSSH', 'server', 'Browse SSH')}
  ${nav('railMcp', 'plug', 'MCP setup')}
- ${p?.root && !p.host ? nav('railInbox', 'inbox', 'Proposals') : ''}
+ ${p?.root ? nav('railInbox', 'inbox', 'Proposals') : ''}
  ${recent ? '<div class="recentLinks"><small>Recent projects</small>' + recent + '</div>' : ''}
  <div class="spacer"></div>
  ${nav('settings', 'settings', 'Settings', view === 'Settings')}</nav>`
@@ -245,7 +245,7 @@ function projectInfo() {
  <div class="badge">${esc(scan?.environment || 'Disconnected')}</div>
  <hr><h3>Project inventory</h3><p>${scan?.themes.length ?? '–'} themes</p><p>${scan?.fields.length ?? '–'} fields</p><p>${scan?.tokens.length ?? '–'} design tokens</p>
  ${button('refresh', 'Refresh inventory', 'outline', 'refresh-cw')}<hr>
- <h3>Assistant</h3><p>${esc(providerLabel())}</p>${!p.host ? button('inbox', 'MCP proposals', '', 'inbox') : ''}`
+ <h3>Assistant</h3><p>${esc(providerLabel())}</p>${button('inbox', 'MCP proposals', '', 'inbox')}`
 }
 const starters = [
   [
@@ -347,24 +347,29 @@ async function startDraft(kind, name, prompt) {
   addDraft(c)
 }
 function mcp() {
-  const available = db.projects.filter((x) => x.root && !x.host)
-  let root = (available.includes(p) ? p : available[0])?.root || ''
+  const available = db.projects.filter((x) => x.root)
+  const start = available.includes(p) ? p : available[0]
+  // A shared project is a local folder or an SSH host and path.
+  let root = start?.root || '',
+    host = start?.host || ''
+  const key = (x) => (x.host ? x.host + ':' : '') + x.root
   modal(`<div class="stack"><h2>Connect a coding assistant</h2>
- <p>Choose a local folder to share with your MCP client. It can read components and submit drafts for review.</p>
- <div class="row">${select('share', 'Project', [['', 'Choose another folder…'], ...available.map((x) => [x.root, x.name])], root)}${button('pickShare', 'Browse', 'outline', 'folder-open')}</div>
+ <p>Share a project with your MCP client. It can list and read components and submit new ones for your review under Proposals. It never changes theme files.</p>
+ <div class="row">${select('share', 'Project', [['', 'Choose another folder…'], ...available.map((x) => [key(x), x.name + (x.host ? ' · ' + x.host : '')])], start ? key(start) : '')}${button('pickShare', 'Browse', 'outline', 'folder-open')}</div>
  <small id="sharedPath" class="path"></small>
  ${select(
    'client',
    'Client configuration',
    [
-     ['generic', 'Standard MCP JSON'],
+     ['generic', 'Claude Desktop, Cursor · MCP JSON'],
+     ['claude', 'Claude Code · command'],
      ['vscode', 'VS Code · mcp.json'],
    ],
    'generic',
  )}
  <div id="verified" role="status"></div>
  <div id="instructions" hidden><label>Server configuration<textarea rows="7" readonly id="config"></textarea></label>
- <p>Copy this entry into the client’s MCP settings, then reload the client. Keep any other servers you already have.</p>
+ <p>Paste the JSON into the client’s MCP settings next to any servers you already have, or run the Claude Code command in a terminal. Then restart the client.</p>
  <div class="row">${button('copyConfig', 'Copy configuration', 'outline', 'copy')}${button('saveConfig', 'Save JSON', 'outline', 'download')}</div></div>
  <div class="row">${button('cancel', 'Close')}${button('testMcp', 'Test connection', 'primary', 'plug')}</div></div>`)
   const report = $('verified')
@@ -373,28 +378,40 @@ function mcp() {
     $('instructions').hidden = true
     report.textContent = ''
     checked = null
-    $('sharedPath').textContent =
-      root || 'Select a local Drupal or theme directory to start.'
+    $('sharedPath').textContent = root
+      ? (host ? host + ':' : '') + root
+      : 'Select a Drupal project or theme directory to start.'
     $('testMcp').disabled = !root
   }
   function config() {
     if (!checked) return
-    const spec = { command: checked.command, args: [root] }
-    const obj =
-      $('client').value === 'vscode'
-        ? { servers: { canvasdeck: { type: 'stdio', ...spec } } }
-        : { mcpServers: { canvasdeck: spec } }
-    $('config').value = JSON.stringify(obj, null, 2)
+    const spec = { command: checked.command, args: checked.args }
+    const quote = (v) => (/[\s"]/.test(v) ? JSON.stringify(v) : v)
+    $('config').value =
+      $('client').value === 'claude'
+        ? 'claude mcp add --scope user canvasdeck -- ' +
+          [spec.command, ...spec.args].map(quote).join(' ')
+        : JSON.stringify(
+            $('client').value === 'vscode'
+              ? { servers: { canvasdeck: { type: 'stdio', ...spec } } }
+              : { mcpServers: { canvasdeck: spec } },
+            null,
+            2,
+          )
+    $('saveConfig').hidden = $('client').value === 'claude'
   }
   reset()
   bind('share', (v) => {
-    root = v
+    const x = available.find((x) => key(x) === v)
+    root = x?.root || ''
+    host = x?.host || ''
     reset()
   })
   on('pickShare', async () => {
     const dir = await invoke('folder')
     if (!dir || !report.isConnected) return
     root = dir
+    host = ''
     $('share').value = ''
     reset()
   })
@@ -403,9 +420,11 @@ function mcp() {
     const selected = root
     reset()
     $('testMcp').disabled = true
-    report.textContent = 'Starting the local MCP server…'
+    report.textContent = host
+      ? 'Starting the MCP server and scanning ' + host + '…'
+      : 'Starting the local MCP server…'
     try {
-      const result = await invoke('mcp_check', { root })
+      const result = await invoke('mcp_check', { root, host })
       if (selected !== root || !report.isConnected) return
       checked = result
       report.innerHTML = `<div class="notice">Server verified · ${result.tools.length} tools · ${result.count} component${result.count === 1 ? '' : 's'}</div>`
@@ -652,12 +671,38 @@ async function openProject(x) {
   await refresh()
   if (p === x) library()
 }
+// Drafts opened from an SSH theme before in-place editing existed are
+// "<name>-copy" drafts with no link. Reattach each to its server component
+// so it can be saved back instead of listing the component twice.
+function linkDrafts() {
+  if (!p.host || !scan) return false
+  let changed = false
+  for (const draft of p.drafts) {
+    if (draft.server || draft.theme === undefined) continue
+    const name = String(draft.slug || '').replace(/-copy$/, '')
+    const c = scan.themes
+      .find((t) => t.path === draft.theme)
+      ?.components.find((x) => x.name === name)
+    if (!c || p.drafts.some((x) => x.server === c.path)) continue
+    draft.server = c.path
+    draft.slug = c.name
+    changed = true
+  }
+  return changed
+}
 function library() {
   if (!p) return projects()
   d = null
   view = 'Components'
+  if (linkDrafts()) save()
   const all = [
-    ...p.drafts.map((draft) => ({ draft, source: 'Draft' })),
+    ...p.drafts.map((draft) => ({
+      draft,
+      // A draft linked to a server component is listed under its theme.
+      source: draft.server
+        ? scan?.themes.find((t) => t.path === draft.theme)?.name || 'Server'
+        : 'Draft',
+    })),
     ...(scan?.themes || []).flatMap((t) =>
       t.components
         .filter((c) => !p.drafts.some((x) => x.server === c.path))
@@ -723,7 +768,7 @@ function resources() {
   )
 }
 async function inbox() {
-  const proposals = await invoke('inbox', { root: p.root })
+  const proposals = await invoke('inbox', { root: p.root, host: p.host || '' })
   modal(
     `<h2>MCP proposals</h2><p>Review an assistant’s proposal as a local draft before exporting.</p>${proposals.map((x, i) => button('proposal' + i, esc(x.name), 'outline')).join('') || '<p>No proposals yet. Use MCP setup in the sidebar.</p>'}${button('cancel', 'Close')}`,
   )
@@ -913,10 +958,11 @@ function previewSource(component, values) {
 function compare() {
   modal(`<div class="row"><h2>Compare versions</h2>${button('cancel', 'Close')}</div>
  <p>${locale === 'ar' ? 'Arabic' : 'English'} · ${width === 'auto' ? 'Fit to panel' : width + ' px'}</p>
- <div class="comparisons">${['Original', 'Draft'].map((label) => `<div><h3>${label}</h3><div class="viewport"><iframe title="${label}" id="compare${label}" sandbox=""></iframe></div></div>`).join('')}</div>`)
+ <div class="comparisons">${['Original', 'Draft'].map((label) => `<div><h3>${label}</h3><div class="viewport"><iframe title="${label}" id="compare${label}" sandbox="allow-same-origin"></iframe></div></div>`).join('')}</div>`)
   const original = d.original || d
   for (const label of ['Original', 'Draft']) {
     const frame = $('compare' + label)
+    fitFrame(frame)
     frame.style.width = width === 'auto' ? '100%' : width + 'px'
     try {
       frame.srcdoc =
@@ -928,7 +974,25 @@ function compare() {
     }
   }
 }
+// Previews contain no scripts (render() strips them and sets a CSP), so the
+// frame can share our origin for measuring and grow to fit its component.
+function fitFrame(frame, min = 160) {
+  const fit = () => {
+    // The body's own height ignores the frame's height, so it can shrink too.
+    const body = frame.contentDocument?.body
+    if (!body) return
+    frame.style.height =
+      Math.min(Math.max(Math.ceil(body.scrollHeight) + 4, min), 2400) + 'px'
+  }
+  frame.onload = () => {
+    fit()
+    // Theme fonts are inlined but still swap in after load.
+    frame.contentDocument?.fonts?.ready.then(fit)
+    setTimeout(fit, 400)
+  }
+}
 function repaint() {
+  fitFrame($('preview'))
   const errors = issues()
   try {
     $('preview').srcdoc = previewSource(d, d.values[locale])
@@ -1005,7 +1069,7 @@ function edit(c, section = 'Inputs') {
    ]),
    width,
  )}</div>
- <div class="viewport"><iframe sandbox="" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
+ <div class="viewport"><iframe sandbox="allow-same-origin" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
     button('back', 'Components', '', 'arrow-left') +
       (p.host && d.server
         ? button('export', 'Export as new', '', 'download') +

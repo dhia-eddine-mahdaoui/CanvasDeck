@@ -1,14 +1,43 @@
 #[allow(dead_code)]
 #[path = "../project.rs"]
 mod project;
+#[allow(dead_code)]
+#[path = "../remote.rs"]
+mod remote;
 
 use serde_json::{json, Value};
 use std::{
     fs,
     io::{self, BufRead, Write},
     path::Path,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+/// The project this server shares: a local directory, or a path on an SSH host.
+struct Target {
+    root: String,
+    host: String,
+    cache: Option<(Instant, Value)>,
+}
+
+impl Target {
+    // An SSH scan reads the whole theme, so reuse it briefly between calls.
+    fn scan(&mut self) -> Result<Value, &'static str> {
+        if let Some((at, scan)) = &self.cache {
+            if at.elapsed() < Duration::from_secs(30) {
+                return Ok(scan.clone());
+            }
+        }
+        let scan = if self.host.is_empty() {
+            project::discover(&self.root).map_err(|_| "Cannot scan approved directory")?
+        } else {
+            remote::discover_remote(&self.host, &self.root)
+                .map_err(|_| "Cannot scan the SSH project. Check the host and path.")?
+        };
+        self.cache = Some((Instant::now(), scan.clone()));
+        Ok(scan)
+    }
+}
 
 const FIELDS: [&str; 5] = ["name", "slug", "yaml", "twig", "css"];
 fn tools() -> Value {
@@ -47,14 +76,18 @@ fn validate(args: &Value) -> Result<&str, &'static str> {
     Ok(slug)
 }
 
-fn save(root: &str, args: &Value) -> Result<Value, &'static str> {
+fn save(target: &Target, args: &Value) -> Result<Value, &'static str> {
     let slug = validate(args)?;
-    let dir = Path::new(root).join(".canvasdeck-inbox");
     let denied = "Cannot use proposal inbox";
-    match fs::create_dir(&dir) {
-        Ok(()) => (),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
-        Err(_) => return Err(denied),
+    let dir = project::inbox_dir(&target.root, &target.host).map_err(|_| denied)?;
+    if target.host.is_empty() {
+        match fs::create_dir(&dir) {
+            Ok(()) => (),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+            Err(_) => return Err(denied),
+        }
+    } else {
+        fs::create_dir_all(&dir).map_err(|_| denied)?;
     }
     let meta = fs::symlink_metadata(&dir).map_err(|_| denied)?;
     if !meta.is_dir() || meta.is_symlink() {
@@ -67,9 +100,11 @@ fn save(root: &str, args: &Value) -> Result<Value, &'static str> {
             return Err(denied);
         }
     }
-    let base = Path::new(root).canonicalize().map_err(|_| denied)?;
-    if dir.canonicalize().map_err(|_| denied)? != base.join(".canvasdeck-inbox") {
-        return Err(denied);
+    if target.host.is_empty() {
+        let base = Path::new(&target.root).canonicalize().map_err(|_| denied)?;
+        if dir.canonicalize().map_err(|_| denied)? != base.join(".canvasdeck-inbox") {
+            return Err(denied);
+        }
     }
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -84,14 +119,14 @@ fn save(root: &str, args: &Value) -> Result<Value, &'static str> {
     out.write_all(args.to_string().as_bytes())
         .and_then(|_| out.sync_all())
         .map_err(|_| "Failed to write proposal")?;
-    Ok(json!({"path":format!(".canvasdeck-inbox/{file}")}))
+    Ok(json!({"saved":file,"review":"Open the project in CanvasDeck and choose Proposals."}))
 }
 
-fn call(root: &str, name: &str, args: &Value) -> Result<Value, &'static str> {
+fn call(target: &mut Target, name: &str, args: &Value) -> Result<Value, &'static str> {
     // Revalidate the root and use only scanner-provided content, never an input path.
-    let scan = project::discover(root).map_err(|_| "Cannot scan approved directory")?;
+    let scan = target.scan()?;
     if name == "propose_component" {
-        return save(root, args);
+        return save(target, args);
     }
     let mut items = Vec::new();
     for theme in scan["themes"].as_array().into_iter().flatten() {
@@ -111,7 +146,7 @@ fn call(root: &str, name: &str, args: &Value) -> Result<Value, &'static str> {
     }
 }
 
-fn dispatch(root: &str, req: &Value) -> Result<Value, (i32, &'static str)> {
+fn dispatch(target: &mut Target, req: &Value) -> Result<Value, (i32, &'static str)> {
     let params = &req["params"];
     match req["method"].as_str() {
         Some("initialize") => {
@@ -130,7 +165,7 @@ fn dispatch(root: &str, req: &Value) -> Result<Value, (i32, &'static str)> {
                 Some(n @ ("list_components" | "read_component" | "propose_component")) => n,
                 _ => return Err((-32602, "Unknown tool")),
             };
-            let (error, text) = match call(root, name, &params["arguments"]) {
+            let (error, text) = match call(target, name, &params["arguments"]) {
                 Ok(v) => (false, v.to_string()),
                 Err(e) => (true, e.to_owned()),
             };
@@ -142,19 +177,35 @@ fn dispatch(root: &str, req: &Value) -> Result<Value, (i32, &'static str)> {
 
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [root] = args.as_slice() else {
-        return Err(io::Error::other(
-            "Usage: canvasdeck-mcp <absolute project path>",
-        ));
+    let mut target = match args.as_slice() {
+        [flag, host, root] if flag == "--ssh" => Target {
+            root: root.clone(),
+            host: host.clone(),
+            cache: None,
+        },
+        [root] => {
+            if !Path::new(root).is_absolute()
+                || root.starts_with(r"\\")
+                || root.starts_with("//")
+            {
+                return Err(io::Error::other(
+                    "Expected an absolute local project path without links",
+                ));
+            }
+            Target {
+                root: root.clone(),
+                host: String::new(),
+                cache: None,
+            }
+        }
+        _ => {
+            return Err(io::Error::other(
+                "Usage: canvasdeck-mcp <absolute project path> | --ssh <host> <absolute remote path>",
+            ))
+        }
     };
-    if !Path::new(root).is_absolute()
-        || root.starts_with(r"\\")
-        || root.starts_with("//")
-        || project::discover(root).is_err()
-    {
-        return Err(io::Error::other(
-            "Expected an absolute local project path without links",
-        ));
+    if let Err(e) = target.scan() {
+        return Err(io::Error::other(e));
     }
     let mut stdout = io::stdout().lock();
     for line in io::stdin().lock().lines() {
@@ -169,7 +220,7 @@ fn main() -> io::Result<()> {
                     continue;
                 }
                 id = req["id"].clone();
-                dispatch(root, &req)
+                dispatch(&mut target, &req)
             }
         };
         let response = match result {

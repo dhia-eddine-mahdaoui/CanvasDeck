@@ -92,7 +92,7 @@ def walk(fd,path,theme,depth):
             name=item.name
             if name.startswith('.'): continue
             if item.is_file(follow_symlinks=False): files.append(name)
-            elif item.is_dir(follow_symlinks=False) and name not in ('vendor','node_modules','core','target','files','cache'): dirs.append(name)
+            elif item.is_dir(follow_symlinks=False) and name not in ('vendor','node_modules','core','target','files','cache','tests'): dirs.append(name)
     files.sort()
     for name in files:
         if name.endswith('.info.yml'):

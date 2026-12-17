@@ -30,7 +30,9 @@ Browsing lists up to 300 directories and relevant filenames per folder. Hidden e
 
 ### Set up MCP
 
-Keep both Windows executables together. Choose **MCP setup**, select a local project or browse to a folder, then use **Test connection**. This performs a real handshake, lists the tools and checks component discovery. Choose standard MCP JSON or VS Code, then copy the configuration or save a new JSON file. Merge the entry into your client settings and reload the client. Existing client files are never overwritten.
+Keep both Windows executables together. Choose **MCP setup**, select a local or SSH project (or browse to a folder), then use **Test connection**. This performs a real handshake, lists the tools and checks component discovery. Choose MCP JSON (Claude Desktop, Cursor), VS Code or a Claude Code command, then copy the configuration or save a new JSON file. Merge the entry into your client settings and restart the client. Existing client files are never overwritten.
+
+For an SSH project the server runs as `canvasdeck-mcp --ssh <host> <remote path>` and reads components through the same SSH scan as the app, cached for 30 seconds. The assistant can list and read components and submit new ones with `propose_component`; proposals are stored on this computer and appear under **Proposals** for review. The MCP server never writes to the server.
 
 Run `npm run test:connections` with Chrome to exercise navigation against a simulated SSH directory tree. The Windows desktop test also verifies the real bundled MCP server and both JSON formats.
 

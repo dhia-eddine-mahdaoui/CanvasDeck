@@ -109,7 +109,7 @@ impl Scan {
             if m.is_dir() {
                 if !matches!(
                     name.as_str(),
-                    "vendor" | "node_modules" | "core" | "target" | "files" | "cache"
+                    "vendor" | "node_modules" | "core" | "target" | "files" | "cache" | "tests"
                 ) {
                     dirs.push(path);
                 }
@@ -199,6 +199,32 @@ pub fn discover(root: &str) -> Result<Value, String> {
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+
+/// Where MCP proposals for a project wait for review. Local projects keep
+/// them in `<root>/.canvasdeck-inbox`; SSH projects in the app's data folder,
+/// one folder per host and path, so nothing is written to the server.
+pub(crate) fn inbox_dir(root: &str, host: &str) -> Result<PathBuf, String> {
+    if host.is_empty() {
+        return Ok(Path::new(root).join(".canvasdeck-inbox"));
+    }
+    let data = match std::env::var_os("CANVASDECK_DATA_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(
+            std::env::var_os("LOCALAPPDATA").ok_or("Cannot locate the app data folder")?,
+        )
+        .join("com.canvasdeck.studio"),
+    };
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in format!("{host}\0{root}").bytes() {
+        hash = (hash ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    let label: String = host
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .take(40)
+        .collect();
+    Ok(data.join("inbox").join(format!("{label}-{hash:016x}")))
+}
 
 pub(crate) fn check_component(slug: &str, yaml: &str) -> Result<(), String> {
     if slug.len() > 80

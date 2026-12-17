@@ -100,12 +100,17 @@ async fn install(
 }
 
 #[tauri::command]
-fn inbox(root: String) -> Result<Vec<Value>, String> {
-    let dir = PathBuf::from(root).join(".canvasdeck-inbox");
+fn inbox(root: String, host: Option<String>) -> Result<Vec<Value>, String> {
+    let host = host.unwrap_or_default();
+    let dir = project::inbox_dir(&root, &host)?;
     if !dir.exists() {
         return Ok(vec![]);
     }
-    project::workspace(dir.to_str().ok_or("Invalid path")?)?;
+    if host.is_empty() {
+        project::workspace(dir.to_str().ok_or("Invalid path")?)?;
+    } else if fs::symlink_metadata(&dir).map_err(|e| e.to_string())?.is_symlink() {
+        return Err("Unsafe proposal inbox".into());
+    }
     let mut proposals = vec![];
     for entry in fs::read_dir(&dir)
         .map_err(|e| e.to_string())?
