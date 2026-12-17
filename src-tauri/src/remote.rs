@@ -105,10 +105,142 @@ walk(base,'',None,0)
 print(json.dumps(dict(root=root,environment='SSH',themes=themes,fields=sorted(fields),tokens=sorted(tokens)),ensure_ascii=False))
 "#;
 
-pub fn discover_remote(host: &str, root: &str) -> Result<Value, String> {
-    validate(host, root)?;
+fn aliases(text: &str) -> Vec<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        let mut parts = line.splitn(2, |c: char| c.is_whitespace() || c == '=');
+        if !parts.next().unwrap_or("").eq_ignore_ascii_case("host") {
+            continue;
+        }
+        for token in parts
+            .next()
+            .unwrap_or("")
+            .trim_start()
+            .trim_start_matches('=')
+            .split_whitespace()
+        {
+            let name = token
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .unwrap_or(token);
+            if validate(name, "/site").is_ok() {
+                names.insert(name.to_string());
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
+#[tauri::command]
+pub fn ssh_hosts() -> Vec<String> {
+    let Some(home) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) else {
+        return vec![];
+    };
+    let path = std::path::PathBuf::from(home).join(".ssh").join("config");
+    if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= 1048576) {
+        return vec![];
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return vec![];
+    };
+    let mut text = String::new();
+    if file.take(1048577).read_to_string(&mut text).is_err() || text.len() > 1048576 {
+        return vec![];
+    }
+    aliases(&text)
+}
+
+const BROWSE: &str = r#"
+import os,stat,json,re
+flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
+root=root or os.path.expanduser('~')
+def supported(p):
+    return p=='/' or (len(p)<=2048 and p.startswith('/') and all(x not in ('','.','..') and re.fullmatch('[a-zA-Z0-9_. -]+',x) for x in p.split('/')[1:]))
+def marker(fd,name):
+    try:
+        m=os.stat(name,dir_fd=fd,follow_symlinks=False)
+        return stat.S_ISDIR(m.st_mode) or stat.S_ISREG(m.st_mode)
+    except OSError: return False
+def drupal(name):
+    try:
+        fd=os.open(name,flags,dir_fd=base)
+    except OSError: return False
+    try:
+        if any(marker(fd,key) for key in ('core','sites','themes','.ddev','.docksal','components')): return True
+        for child in ('web','docroot','public'):
+            try: sub=os.open(child,flags,dir_fd=fd)
+            except OSError: continue
+            try:
+                if marker(sub,'core'): return True
+            finally: os.close(sub)
+        with os.scandir(fd) as items:
+            for i,item in enumerate(items):
+                if i>=64: break
+                if item.name.endswith('.info.yml') and item.is_file(follow_symlinks=False): return True
+        return False
+    except OSError: return False
+    finally: os.close(fd)
+if not supported(root):
+    print(json.dumps(dict(error='Unsupported home path. Enter an absolute project folder.')))
+    raise SystemExit
+try:
+    base=os.open('/',flags)
+    for part in root.split('/')[1:]:
+        if not part: continue
+        child=os.open(part,flags,dir_fd=base)
+        os.close(base)
+        base=child
+    entries=[]
+    with os.scandir(base) as items:
+        for i,item in enumerate(items):
+            if i>=10000: break
+            name=item.name
+            path=os.path.join(root,name)
+            if name.startswith('.') or not supported(path): continue
+            directory=item.is_dir(follow_symlinks=False)
+            if not directory and not (item.is_file(follow_symlinks=False) and (name in ('composer.json','composer.lock','index.php') or name.endswith(('.info.yml','.component.yml','.twig','.css')))): continue
+            entries.append(dict(name=name,path=path,directory=directory,drupal=False))
+    entries.sort(key=lambda e:(not e['directory'],e['name'].lower()))
+    entries=entries[:300]
+    for entry in entries:
+        if entry['directory']: entry['drupal']=drupal(entry['name'])
+    print(json.dumps(dict(path=root,parent=os.path.dirname(root),entries=entries)))
+except OSError:
+    print(json.dumps(dict(error='Folder unavailable. Check read permissions and choose a directory without symbolic links.')))
+"#;
+
+fn validate_browse(host: &str, path: &str) -> Result<(), String> {
+    validate(
+        host,
+        if matches!(path, "" | "/") {
+            "/site"
+        } else {
+            path
+        },
+    )
+}
+
+#[tauri::command]
+pub async fn ssh_browse(host: String, path: String) -> Result<Value, String> {
+    validate_browse(&host, &path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = transport(&host, &path, BROWSE)?;
+        if let Some(msg) = data["error"].as_str() {
+            return Err(msg.chars().take(160).collect::<String>());
+        }
+        if !data["entries"].is_array() || !data["path"].is_string() || !data["parent"].is_string() {
+            return Err("Invalid SSH folder response".into());
+        }
+        Ok(data)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn transport(host: &str, root: &str, program: &str) -> Result<Value, String> {
     let encoded: String = root.bytes().map(|b| format!("{b:02x}")).collect();
-    let script = format!("root=bytes.fromhex('{encoded}').decode()\n{SCAN}");
+    let script = format!("root=bytes.fromhex('{encoded}').decode()\n{program}");
     let mut cmd = Command::new("ssh");
     cmd.args([
         "-T",
@@ -179,6 +311,11 @@ pub fn discover_remote(host: &str, root: &str) -> Result<Value, String> {
     }
     let data: Value =
         serde_json::from_slice(&bytes).map_err(|_| "Invalid SSH discovery response")?;
+    Ok(data)
+}
+pub fn discover_remote(host: &str, root: &str) -> Result<Value, String> {
+    validate(host, root)?;
+    let data = transport(host, root, SCAN)?;
     if data["root"] != root
         || data["environment"] != "SSH"
         || ["themes", "fields", "tokens"]
@@ -193,6 +330,18 @@ pub fn discover_remote(host: &str, root: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn config_aliases() {
+        assert_eq!(aliases("Host one two *.example !local # hidden\nHostName private\nhOsT=demo\nHost one\nHost *\nInclude other"),vec!["demo","one","two"]);
+    }
+    #[test]
+    fn browse_arguments() {
+        for path in ["", "/", "/web/my site"] {
+            assert!(validate_browse("demo", path).is_ok());
+        }
+        assert!(validate_browse("-bad", "").is_err());
+        assert!(validate_browse("demo", "/srv/../private").is_err());
+    }
     #[test]
     fn remote_arguments() {
         assert!(validate("demo-1.example", "/srv/my site/web").is_ok());

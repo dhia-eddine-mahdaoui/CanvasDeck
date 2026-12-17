@@ -1,4 +1,5 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod connect;
 mod project;
 mod providers;
 mod remote;
@@ -119,6 +120,30 @@ fn inbox(root: String) -> Result<Vec<Value>, String> {
     Ok(proposals)
 }
 
+#[tauri::command]
+async fn save_mcp_config(content: String) -> Result<bool, String> {
+    use std::io::Write;
+    if content.len() > 65536 || serde_json::from_str::<Value>(&content).is_err() {
+        return Err("Invalid configuration".into());
+    }
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("JSON", &["json"])
+        .set_file_name("canvasdeck-mcp.json")
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    if file.path().extension().is_none_or(|x| x != "json") {
+        return Err("Choose a .json file".into());
+    }
+    let mut output = fs::File::create_new(file.path())
+        .map_err(|_| "Choose a new filename. Existing configurations are preserved.")?;
+    output
+        .write_all(content.as_bytes())
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -129,6 +154,10 @@ fn main() {
             install,
             inbox,
             site::canvas_status,
+            remote::ssh_hosts,
+            remote::ssh_browse,
+            connect::mcp_check,
+            save_mcp_config,
             providers::propose,
             providers::figma_node
         ])
