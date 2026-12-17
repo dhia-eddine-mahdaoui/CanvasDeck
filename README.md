@@ -77,6 +77,16 @@ To build both executables with the UI embedded, run `npm run build` and
 `cargo build --locked --release --manifest-path src-tauri/Cargo.toml`.
 Outputs are in `src-tauri/target/release` unless you set `CARGO_TARGET_DIR`.
 
+## Windows installer
+
+`npm run installer` builds a per-user setup program (no administrator rights needed) at
+`src-tauri/target/release/bundle/nsis/CanvasDeck_<version>_x64-setup.exe`. It installs
+CanvasDeck and `canvasdeck-mcp.exe` side by side, adds Start menu and uninstall entries,
+and downloads WebView2 if it is missing.
+
+The **Windows installer** GitHub workflow builds the same installer in the cloud. Run it
+from the Actions tab, or push a `v*` tag to attach the installer to a draft release.
+
 The optional [Field Notes sample](sample/theme) and [Docker sandbox](sandbox/README.md)
 are separate from the app. With Chrome installed, `npm run sample` runs the sample's
 bilingual screenshot regression suite.

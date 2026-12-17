@@ -8,7 +8,8 @@
     "start": "npm run build && cargo run --manifest-path src-tauri/Cargo.toml --bin canvasdeck",
     "test": "npm run build && cargo build --manifest-path src-tauri/Cargo.toml && node check.js",
     "test:connections": "npm run build && node check-connections.js",
-    "sample": "node sample-build.js && node sample-check.js"
+    "installer": "tauri build --config src-tauri/tauri.conf.json",
+    "sample":"node sample-build.js && node sample-check.js"
   },
   "dependencies": {
     "esbuild": "0.28.2",
@@ -16,5 +17,8 @@
     "playwright": "1.56.1",
     "twig": "2.0.0",
     "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

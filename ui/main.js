@@ -896,11 +896,7 @@ function issues() {
   return errors
 }
 function previewSource(component, values) {
-  const twig = component.twig.replace(
-    /{{\s*attributes\.addClass\(['"]([\w -]+)['"]\)\s*}}/g,
-    'class="$1"',
-  )
-  return render({ ...component, twig }, values, locale)
+  return render(component, values, locale)
 }
 function compare() {
   modal(`<div class="row"><h2>Compare versions</h2>${button('cancel', 'Close')}</div>
