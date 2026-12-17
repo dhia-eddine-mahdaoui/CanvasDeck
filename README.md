@@ -17,10 +17,10 @@
 
 <p align="center">
   <a href="docs/media/canvasdeck.mp4">
-    <img src="docs/media/canvasdeck.gif" width="860" alt="The Workshop draft in CanvasDeck, followed by a drag and drop between two episodes on a Drupal page and a comparison with the original.">
+    <img src="docs/media/canvasdeck.gif" width="860" alt="Dragging the Workshop draft between two episodes in a local page snapshot and comparing the result with the original.">
   </a>
   <br>
-  <a href="docs/media/canvasdeck.mp4"><strong>Watch the walkthrough</strong></a> &nbsp; · &nbsp; MP4 &nbsp; · &nbsp; 15 seconds &nbsp; · &nbsp; Silent
+  <a href="docs/media/canvasdeck.mp4"><strong>Watch the demo with sound</strong></a> &nbsp; · &nbsp; 45 seconds &nbsp; · &nbsp; 1080p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
 </p>
 
 ## Try it on a page
@@ -31,7 +31,7 @@
 | :---: | :---: |
 | [![Two episodes on the Field Notes page](docs/media/before.png)](docs/media/before.png) | [![Winter school between Glacier at dawn and A forest after rain](docs/media/after.png)](docs/media/after.png) |
 
-The walkthrough uses a [Field Notes sample](sample/theme) rendered by Drupal Canvas. To try the same workflow with your own theme, open a **Single Directory Component (SDC)** or start a draft with **Add component**.
+The video recreates the desktop workflow in React and Remotion. The screenshots above show CanvasDeck running on Windows with the [Field Notes sample](sample/theme) rendered by Drupal Canvas. To try the same workflow with your own theme, open a **Single Directory Component (SDC)** or start a draft with **Add component**.
 
 1. **Match your theme.** Under **Design**, choose **Reuse a project class**. CanvasDeck reads theme libraries and component CSS, so you can use the site's typography and spacing before writing any new rules.
 2. **Find a page.** Choose **Try on page → Load page**. Check the suggested Docksal or DDEV address, or enter your own. **Browse site** lists links from that page. For an unlinked page, paste its URL. For a private page, import saved HTML.
