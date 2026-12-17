@@ -25,6 +25,7 @@ import {
   Check,
   ChevronRight,
   Download,
+  Upload,
   Sparkles,
   Monitor,
   Boxes,
@@ -69,6 +70,7 @@ const icons = {
   Check,
   ChevronRight,
   Download,
+  Upload,
   Sparkles,
   Monitor,
   Boxes,
@@ -174,7 +176,7 @@ function rail() {
  ${nav('railLocal', 'folder-open', 'Open folder')}
  ${nav('railSSH', 'server', 'Browse SSH')}
  ${nav('railMcp', 'plug', 'MCP setup')}
- ${p?.root && !p.host ? nav('railInbox', 'inbox', 'Proposals') : ''}
+ ${p?.root ? nav('railInbox', 'inbox', 'Proposals') : ''}
  ${recent ? '<div class="recentLinks"><small>Recent projects</small>' + recent + '</div>' : ''}
  <div class="spacer"></div>
  ${nav('settings', 'settings', 'Settings', view === 'Settings')}</nav>`
@@ -243,7 +245,7 @@ function projectInfo() {
  <div class="badge">${esc(scan?.environment || 'Disconnected')}</div>
  <hr><h3>Project inventory</h3><p>${scan?.themes.length ?? '–'} themes</p><p>${scan?.fields.length ?? '–'} fields</p><p>${scan?.tokens.length ?? '–'} design tokens</p>
  ${button('refresh', 'Refresh inventory', 'outline', 'refresh-cw')}<hr>
- <h3>Assistant</h3><p>${esc(providerLabel())}</p>${!p.host ? button('inbox', 'MCP proposals', '', 'inbox') : ''}`
+ <h3>Assistant</h3><p>${esc(providerLabel())}</p>${button('inbox', 'MCP proposals', '', 'inbox')}`
 }
 const starters = [
   [
@@ -345,24 +347,29 @@ async function startDraft(kind, name, prompt) {
   addDraft(c)
 }
 function mcp() {
-  const available = db.projects.filter((x) => x.root && !x.host)
-  let root = (available.includes(p) ? p : available[0])?.root || ''
+  const available = db.projects.filter((x) => x.root)
+  const start = available.includes(p) ? p : available[0]
+  // A shared project is a local folder or an SSH host and path.
+  let root = start?.root || '',
+    host = start?.host || ''
+  const key = (x) => (x.host ? x.host + ':' : '') + x.root
   modal(`<div class="stack"><h2>Connect a coding assistant</h2>
- <p>Choose a local folder to share with your MCP client. It can read components and submit drafts for review.</p>
- <div class="row">${select('share', 'Project', [['', 'Choose another folder…'], ...available.map((x) => [x.root, x.name])], root)}${button('pickShare', 'Browse', 'outline', 'folder-open')}</div>
+ <p>Share a project with your MCP client. It can list and read components and submit new ones for your review under Proposals. It never changes theme files.</p>
+ <div class="row">${select('share', 'Project', [['', 'Choose another folder…'], ...available.map((x) => [key(x), x.name + (x.host ? ' · ' + x.host : '')])], start ? key(start) : '')}${button('pickShare', 'Browse', 'outline', 'folder-open')}</div>
  <small id="sharedPath" class="path"></small>
  ${select(
    'client',
    'Client configuration',
    [
-     ['generic', 'Standard MCP JSON'],
+     ['generic', 'Claude Desktop, Cursor · MCP JSON'],
+     ['claude', 'Claude Code · command'],
      ['vscode', 'VS Code · mcp.json'],
    ],
    'generic',
  )}
  <div id="verified" role="status"></div>
  <div id="instructions" hidden><label>Server configuration<textarea rows="7" readonly id="config"></textarea></label>
- <p>Copy this entry into the client’s MCP settings, then reload the client. Keep any other servers you already have.</p>
+ <p>Paste the JSON into the client’s MCP settings next to any servers you already have, or run the Claude Code command in a terminal. Then restart the client.</p>
  <div class="row">${button('copyConfig', 'Copy configuration', 'outline', 'copy')}${button('saveConfig', 'Save JSON', 'outline', 'download')}</div></div>
  <div class="row">${button('cancel', 'Close')}${button('testMcp', 'Test connection', 'primary', 'plug')}</div></div>`)
   const report = $('verified')
@@ -371,28 +378,40 @@ function mcp() {
     $('instructions').hidden = true
     report.textContent = ''
     checked = null
-    $('sharedPath').textContent =
-      root || 'Select a local Drupal or theme directory to start.'
+    $('sharedPath').textContent = root
+      ? (host ? host + ':' : '') + root
+      : 'Select a Drupal project or theme directory to start.'
     $('testMcp').disabled = !root
   }
   function config() {
     if (!checked) return
-    const spec = { command: checked.command, args: [root] }
-    const obj =
-      $('client').value === 'vscode'
-        ? { servers: { canvasdeck: { type: 'stdio', ...spec } } }
-        : { mcpServers: { canvasdeck: spec } }
-    $('config').value = JSON.stringify(obj, null, 2)
+    const spec = { command: checked.command, args: checked.args }
+    const quote = (v) => (/[\s"]/.test(v) ? JSON.stringify(v) : v)
+    $('config').value =
+      $('client').value === 'claude'
+        ? 'claude mcp add --scope user canvasdeck -- ' +
+          [spec.command, ...spec.args].map(quote).join(' ')
+        : JSON.stringify(
+            $('client').value === 'vscode'
+              ? { servers: { canvasdeck: { type: 'stdio', ...spec } } }
+              : { mcpServers: { canvasdeck: spec } },
+            null,
+            2,
+          )
+    $('saveConfig').hidden = $('client').value === 'claude'
   }
   reset()
   bind('share', (v) => {
-    root = v
+    const x = available.find((x) => key(x) === v)
+    root = x?.root || ''
+    host = x?.host || ''
     reset()
   })
   on('pickShare', async () => {
     const dir = await invoke('folder')
     if (!dir || !report.isConnected) return
     root = dir
+    host = ''
     $('share').value = ''
     reset()
   })
@@ -401,9 +420,11 @@ function mcp() {
     const selected = root
     reset()
     $('testMcp').disabled = true
-    report.textContent = 'Starting the local MCP server…'
+    report.textContent = host
+      ? 'Starting the MCP server and scanning ' + host + '…'
+      : 'Starting the local MCP server…'
     try {
-      const result = await invoke('mcp_check', { root })
+      const result = await invoke('mcp_check', { root, host })
       if (selected !== root || !report.isConnected) return
       checked = result
       report.innerHTML = `<div class="notice">Server verified · ${result.tools.length} tools · ${result.count} component${result.count === 1 ? '' : 's'}</div>`
@@ -560,7 +581,7 @@ function connect(existing, attach = false, sshFirst = false) {
  <div id="local" ${blank || sshFirst ? 'hidden' : ''}>${input('path', 'Absolute path to a Drupal root, theme or empty folder')}${button('browse', 'Choose folder', '', 'folder-open')}</div>
  <div id="ssh" ${sshFirst ? '' : 'hidden'}><div class="row">${input('host', 'Host, alias or user@host:port', '', 'placeholder="deploy@example.org:2222"')}${button('hosts', 'Saved hosts', 'outline', 'server')}</div>
  <div class="row" id="aliases"></div>
- <div class="row">${button('browseSSH', 'Browse home', 'primary', 'folder-open')}<small>Read only · trusted hosts with key access and Python 3</small></div>
+ <div class="row">${button('browseSSH', 'Browse home', 'primary', 'folder-open')}<small>Edits components on the server · trusted hosts with key access and Python 3</small></div>
  <div id="browser"></div>
  <details><summary>Enter a path manually</summary><div class="row">${input('remote', 'Absolute project path', '', 'placeholder="/var/www/site"')}${button('goPath', 'Go', 'outline')}</div></details></div>
  <p id="err" role="status" class="error"></p><div class="row">${button('cancel', 'Cancel')}${button('open', sshFirst ? 'Open this folder' : blank ? 'Create project' : 'Open workspace', 'primary')}</div></div>`)
@@ -650,14 +671,42 @@ async function openProject(x) {
   await refresh()
   if (p === x) library()
 }
+// Drafts opened from an SSH theme before in-place editing existed are
+// "<name>-copy" drafts with no link. Reattach each to its server component
+// so it can be saved back instead of listing the component twice.
+function linkDrafts() {
+  if (!p.host || !scan) return false
+  let changed = false
+  for (const draft of p.drafts) {
+    if (draft.server || draft.theme === undefined) continue
+    const name = String(draft.slug || '').replace(/-copy$/, '')
+    const c = scan.themes
+      .find((t) => t.path === draft.theme)
+      ?.components.find((x) => x.name === name)
+    if (!c || p.drafts.some((x) => x.server === c.path)) continue
+    draft.server = c.path
+    draft.slug = c.name
+    changed = true
+  }
+  return changed
+}
 function library() {
   if (!p) return projects()
   d = null
   view = 'Components'
+  if (linkDrafts()) save()
   const all = [
-    ...p.drafts.map((draft) => ({ draft, source: 'Draft' })),
+    ...p.drafts.map((draft) => ({
+      draft,
+      // A draft linked to a server component is listed under its theme.
+      source: draft.server
+        ? scan?.themes.find((t) => t.path === draft.theme)?.name || 'Server'
+        : 'Draft',
+    })),
     ...(scan?.themes || []).flatMap((t) =>
-      t.components.map((c) => ({ draft: c, source: t.name, theme: t.path })),
+      t.components
+        .filter((c) => !p.drafts.some((x) => x.server === c.path))
+        .map((c) => ({ draft: c, source: t.name, theme: t.path })),
     ),
   ]
   shell(
@@ -677,13 +726,19 @@ function library() {
           (!$('filter').value || s === $('filter').value),
       )
     $('results').innerHTML = rows.length
-      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined ? 'Edit' : 'Open as draft', 'outline')}</td></tr>`).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined || p.host ? 'Edit' : 'Open as draft', 'outline')}</td></tr>`).join('')}</tbody></table>`
       : `<div class="empty"><h3>${all.length ? 'No matching components' : 'No components yet'}</h3><p>${!p.root || scan ? 'Add a component or import existing markup.' : 'Reconnect to see components on disk.'}</p></div>`
     rows.forEach(([, s, i]) =>
       on('edit' + i, () => {
         const { draft, theme } = all[i]
         if (theme === undefined) edit(draft)
-        else addDraft({ ...draft, slug: draft.name + '-copy', theme })
+        else if (p.host) {
+          // SSH components are edited in place and saved back to the server.
+          const server = draft.path
+          const open = p.drafts.find((x) => x.server === server)
+          if (open) edit(open)
+          else addDraft({ ...draft, slug: draft.name, theme, server })
+        } else addDraft({ ...draft, slug: draft.name + '-copy', theme })
       }),
     )
   }
@@ -713,7 +768,7 @@ function resources() {
   )
 }
 async function inbox() {
-  const proposals = await invoke('inbox', { root: p.root })
+  const proposals = await invoke('inbox', { root: p.root, host: p.host || '' })
   modal(
     `<h2>MCP proposals</h2><p>Review an assistant’s proposal as a local draft before exporting.</p>${proposals.map((x, i) => button('proposal' + i, esc(x.name), 'outline')).join('') || '<p>No proposals yet. Use MCP setup in the sidebar.</p>'}${button('cancel', 'Close')}`,
   )
@@ -886,8 +941,10 @@ function create() {
     }
   })
 }
+// The scanned themes let previews resolve includes and load theme CSS.
+const themeContext = (c) => ({ themes: scan?.themes || [], theme: c.theme })
 function issues() {
-  const errors = validate(d)
+  const errors = validate(d, themeContext(d))
   if (!/^[a-z][a-z0-9_-]{0,79}$/.test(d.slug))
     errors.push('Use a lowercase machine name starting with a letter.')
   for (const f of fields(d))
@@ -896,19 +953,16 @@ function issues() {
   return errors
 }
 function previewSource(component, values) {
-  const twig = component.twig.replace(
-    /{{\s*attributes\.addClass\(['"]([\w -]+)['"]\)\s*}}/g,
-    'class="$1"',
-  )
-  return render({ ...component, twig }, values, locale)
+  return render(component, values, locale, themeContext(component))
 }
 function compare() {
   modal(`<div class="row"><h2>Compare versions</h2>${button('cancel', 'Close')}</div>
  <p>${locale === 'ar' ? 'Arabic' : 'English'} · ${width === 'auto' ? 'Fit to panel' : width + ' px'}</p>
- <div class="comparisons">${['Original', 'Draft'].map((label) => `<div><h3>${label}</h3><div class="viewport"><iframe title="${label}" id="compare${label}" sandbox=""></iframe></div></div>`).join('')}</div>`)
+ <div class="comparisons">${['Original', 'Draft'].map((label) => `<div><h3>${label}</h3><div class="viewport"><iframe title="${label}" id="compare${label}" sandbox="allow-same-origin"></iframe></div></div>`).join('')}</div>`)
   const original = d.original || d
   for (const label of ['Original', 'Draft']) {
     const frame = $('compare' + label)
+    fitFrame(frame)
     frame.style.width = width === 'auto' ? '100%' : width + 'px'
     try {
       frame.srcdoc =
@@ -920,7 +974,25 @@ function compare() {
     }
   }
 }
+// Previews contain no scripts (render() strips them and sets a CSP), so the
+// frame can share our origin for measuring and grow to fit its component.
+function fitFrame(frame, min = 160) {
+  const fit = () => {
+    // The body's own height ignores the frame's height, so it can shrink too.
+    const body = frame.contentDocument?.body
+    if (!body) return
+    frame.style.height =
+      Math.min(Math.max(Math.ceil(body.scrollHeight) + 4, min), 2400) + 'px'
+  }
+  frame.onload = () => {
+    fit()
+    // Theme fonts are inlined but still swap in after load.
+    frame.contentDocument?.fonts?.ready.then(fit)
+    setTimeout(fit, 400)
+  }
+}
 function repaint() {
+  fitFrame($('preview'))
   const errors = issues()
   try {
     $('preview').srcdoc = previewSource(d, d.values[locale])
@@ -933,6 +1005,7 @@ function repaint() {
     ? errors.map((e) => `<p class="error">${esc(e)}</p>`).join('')
     : '<span class="badge">Local checks passed</span>'
   $('export').disabled = errors.length > 0
+  if ($('saveServer')) $('saveServer').disabled = errors.length > 0
 }
 function edit(c, section = 'Inputs') {
   d = c
@@ -996,14 +1069,18 @@ function edit(c, section = 'Inputs') {
    ]),
    width,
  )}</div>
- <div class="viewport"><iframe sandbox="" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
+ <div class="viewport"><iframe sandbox="allow-same-origin" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
     button('back', 'Components', '', 'arrow-left') +
-      button('export', 'Export component', 'primary', 'download'),
+      (p.host && d.server
+        ? button('export', 'Export as new', '', 'download') +
+          button('saveServer', 'Save to server', 'primary', 'upload')
+        : button('export', 'Export component', 'primary', 'download')),
     sidebar,
   )
   on('back', library)
   on('configure', settings)
   on('export', exportDialog)
+  on('saveServer', saveToServer)
   on('compare', compare)
   on('siteCheck', () => {
     const slug = d.installed || d.name
@@ -1031,6 +1108,7 @@ function edit(c, section = 'Inputs') {
     copy.slug += '-copy'
     copy.name += ' copy'
     copy.id = crypto.randomUUID()
+    delete copy.server
     p.drafts.unshift(copy)
     save()
     edit(copy)
@@ -1153,8 +1231,8 @@ function edit(c, section = 'Inputs') {
   repaint()
 }
 function exportDialog() {
-  const themes = p.host ? [] : scan?.themes || []
-  modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ['@', 'Choose another local folder']], d.theme)}
+  const themes = scan?.themes || []
+  modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ...(p.host ? [] : [['@', 'Choose another local folder']])], d.theme)}
  <p class="path">components/${esc(d.slug)}/</p><p>Creates .component.yml, .twig and .css files. Existing components are never overwritten. Review any imported code before installation.</p>
  <p>Preview values stay in the project. Use “Use values as examples” to include them in YAML.</p>
  <div class="row">${button('cancel', 'Cancel')}${button('write', 'Write new files', 'primary')}</div><p id="err" class="error"></p></div>`)
@@ -1170,10 +1248,18 @@ function exportDialog() {
         yaml: d.yaml,
         twig: d.twig,
         css: d.css,
+        host: choice === '@' ? '' : p.host || '',
       })
       $('modal').close()
       toast('Created ' + result)
-      if (!p.host && root === p.root) {
+      if (p.host && choice !== '@') {
+        d.theme = choice
+        d.server = result
+        d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
+        await save()
+        await refresh()
+        edit(d, tab)
+      } else if (!p.host && root === p.root) {
         delete d.path
         d.installed = d.slug
         d.theme = choice === '@' ? '' : choice
@@ -1182,6 +1268,37 @@ function exportDialog() {
         edit(d, tab)
       }
     } catch (e) {
+      $('err').textContent = describe(e)
+    }
+  })
+}
+function saveToServer() {
+  const slug = d.server.split('/').pop()
+  modal(`<div class="stack"><h2>Save to server</h2><p>Replace this component’s files on <b>${esc(p.host)}</b>?</p>
+ <p class="path">${esc(p.root + '/' + d.server)}/${esc(slug)}.component.yml, .twig${d.css || d.original?.css ? ', .css' : ''}</p>
+ <p>The server copy is overwritten. Clear Drupal’s cache to see the change on the site.</p>
+ <div class="row">${button('cancel', 'Cancel')}${button('write', 'Save to server', 'primary', 'upload')}</div><p id="err" class="error"></p></div>`)
+  on('write', async () => {
+    try {
+      $('write').disabled = true
+      await invoke('install', {
+        root: p.root,
+        theme: d.server,
+        slug,
+        yaml: d.yaml,
+        twig: d.twig,
+        css: d.css,
+        host: p.host,
+        replace: true,
+      })
+      $('modal').close()
+      d.original = { yaml: d.yaml, twig: d.twig, css: d.css }
+      await save()
+      toast('Saved to ' + p.host)
+      await refresh()
+      if (view === 'Edit') edit(d, tab)
+    } catch (e) {
+      $('write').disabled = false
       $('err').textContent = describe(e)
     }
   })

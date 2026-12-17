@@ -79,21 +79,38 @@ async fn install(
     yaml: String,
     twig: String,
     css: String,
+    host: Option<String>,
+    replace: Option<bool>,
 ) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        project::export_component(&root, &theme, &slug, &yaml, &twig, &css)
+    tauri::async_runtime::spawn_blocking(move || match host.as_deref() {
+        Some(host) if !host.is_empty() => remote::write_remote(
+            host,
+            &root,
+            &theme,
+            &slug,
+            &yaml,
+            &twig,
+            &css,
+            replace.unwrap_or(false),
+        ),
+        _ => project::export_component(&root, &theme, &slug, &yaml, &twig, &css),
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn inbox(root: String) -> Result<Vec<Value>, String> {
-    let dir = PathBuf::from(root).join(".canvasdeck-inbox");
+fn inbox(root: String, host: Option<String>) -> Result<Vec<Value>, String> {
+    let host = host.unwrap_or_default();
+    let dir = project::inbox_dir(&root, &host)?;
     if !dir.exists() {
         return Ok(vec![]);
     }
-    project::workspace(dir.to_str().ok_or("Invalid path")?)?;
+    if host.is_empty() {
+        project::workspace(dir.to_str().ok_or("Invalid path")?)?;
+    } else if fs::symlink_metadata(&dir).map_err(|e| e.to_string())?.is_symlink() {
+        return Err("Unsafe proposal inbox".into());
+    }
     let mut proposals = vec![];
     for entry in fs::read_dir(&dir)
         .map_err(|e| e.to_string())?

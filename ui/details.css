@@ -43,6 +43,7 @@ hr {
 }
 .viewport iframe {
   height: 340px;
+  transition: height 0.15s;
 }
 .stack > .panel + .panel {
   margin-top: 0;
@@ -84,6 +85,9 @@ dialog:has(.comparisons) {
 }
 .comparisons iframe {
   height: 52vh;
+}
+.comparisons .viewport {
+  max-height: 70vh;
 }
 .comparisons > div {
   min-width: 0;

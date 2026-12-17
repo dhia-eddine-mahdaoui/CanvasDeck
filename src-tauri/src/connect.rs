@@ -70,10 +70,16 @@ fn handshake(mut input: ChildStdin, output: ChildStdout) -> Result<(Vec<String>,
     Ok((tools, components.len()))
 }
 
-fn check(root: String) -> Result<Value, String> {
-    if !Path::new(&root).is_absolute() || root.starts_with(r"\\") || root.starts_with("//") {
-        return Err("Choose an absolute local project directory".into());
-    }
+fn check(root: String, host: String) -> Result<Value, String> {
+    let args: Vec<String> = if host.is_empty() {
+        if !Path::new(&root).is_absolute() || root.starts_with(r"\\") || root.starts_with("//")
+        {
+            return Err("Choose an absolute local project directory".into());
+        }
+        vec![root]
+    } else {
+        vec!["--ssh".into(), host, root]
+    };
     let exe = std::env::current_exe()
         .map_err(|_| "Cannot locate CanvasDeck")?
         .with_file_name("canvasdeck-mcp.exe");
@@ -84,7 +90,7 @@ fn check(root: String) -> Result<Value, String> {
         command.creation_flags(0x08000000);
     }
     let mut child = command
-        .arg(root)
+        .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -96,20 +102,20 @@ fn check(root: String) -> Result<Value, String> {
     let worker = std::thread::Builder::new().spawn(move || {
         let _ = tx.send(handshake(input, output));
     });
-    let response = rx.recv_timeout(Duration::from_secs(20));
+    let response = rx.recv_timeout(Duration::from_secs(60));
     let _ = child.kill();
     let _ = child.wait();
     let _ = worker.map_err(|_| "Cannot start MCP check")?.join();
     let (tools, count) = response.map_err(|e| match e {
-        mpsc::RecvTimeoutError::Timeout => "MCP check timed out after 20 seconds",
+        mpsc::RecvTimeoutError::Timeout => "MCP check timed out after 60 seconds",
         mpsc::RecvTimeoutError::Disconnected => "MCP check interrupted",
     })??;
-    Ok(json!({"command":exe.to_string_lossy(),"tools":tools,"count":count}))
+    Ok(json!({"command":exe.to_string_lossy(),"args":args,"tools":tools,"count":count}))
 }
 
 #[tauri::command]
-pub async fn mcp_check(root: String) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || check(root))
+pub async fn mcp_check(root: String, host: Option<String>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || check(root, host.unwrap_or_default()))
         .await
         .map_err(|_| "MCP check failed".to_owned())?
 }
