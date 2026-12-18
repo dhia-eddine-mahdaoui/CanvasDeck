@@ -1,0 +1,333 @@
+/* Canvas readiness report. Every class is prefixed rd- */
+.rd {
+  --rd-red: var(--red, #b31d3a);
+  --rd-amber: #a15c00;
+  --rd-green: #18794e;
+  --rd-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1120px;
+}
+.rd code,
+.rd-prop {
+  font-family: var(--rd-mono);
+  font-size: 12.5px;
+}
+.rd-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.rd-project {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 2px;
+}
+.rd-headline {
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: -0.35px;
+  font-weight: 600;
+}
+.rd-checked {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* status dots */
+.rd-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.rd-hidden .rd-dot,
+.rd-sev-blocker .rd-dot {
+  background: var(--rd-red);
+}
+.rd-warnings .rd-dot,
+.rd-sev-warning .rd-dot {
+  background: var(--rd-amber);
+}
+.rd-ready .rd-dot,
+.rd-ready-dot,
+.rd-allready .rd-dot {
+  background: var(--rd-green);
+}
+
+/* counters double as filters */
+.rd-counters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.rd-counter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rd-counter:hover {
+  border-color: #c3cad6;
+}
+.rd-counter[aria-pressed='true'] {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+  background: var(--soft);
+}
+.rd-counter-n {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.rd-counter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rd-search {
+  width: 100%;
+  max-width: 360px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+}
+
+/* groups and rows */
+.rd-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rd-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.rd-count {
+  font-weight: 500;
+  margin-left: 4px;
+}
+.rd-list,
+.rd-readylist {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.rd-row + .rd-row {
+  border-top: 1px solid var(--line);
+}
+.rd-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+}
+.rd-id {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.rd-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rd-where {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.rd-badge,
+.rd-sev {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rd-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.rd-actions {
+  display: inline-flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.rd-issues {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 8px;
+}
+.rd-issue {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0 6px 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+}
+.rd-msg {
+  min-width: 0;
+}
+.rd-prop {
+  background: #f3f5f8;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: 6px;
+}
+.rd-rule {
+  display: block;
+  font-family: var(--rd-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.rd-nofix {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ready list */
+.rd-readylist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rd-ready-item {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.rd-ready-item + .rd-ready-item {
+  border-top: 1px solid #eef1f5;
+}
+.rd-ready-item .rd-actions {
+  opacity: 0;
+}
+.rd-ready-item:hover .rd-actions,
+.rd-ready-item:focus-within .rd-actions {
+  opacity: 1;
+}
+
+/* buttons */
+.rd-btn {
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rd-btn:hover {
+  background: #f6f8fb;
+}
+.rd-btn.rd-primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+}
+.rd-btn.rd-primary:hover {
+  background: #0033a8;
+}
+.rd-btn.rd-fix {
+  color: var(--blue);
+  border-color: #b9c9ef;
+}
+.rd-btn.rd-quiet {
+  border-color: transparent;
+  color: var(--muted);
+  padding: 2px 8px;
+}
+.rd-btn.rd-quiet:hover {
+  color: inherit;
+  border-color: var(--line);
+}
+.rd-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.rd-btn:focus-visible,
+.rd-counter:focus-visible,
+.rd-search:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* empty states */
+.rd-empty,
+.rd-nomatch,
+.rd-allready {
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  background: white;
+}
+.rd-allready {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-style: solid;
+  color: inherit;
+}
+
+@media (max-width: 760px) {
+  .rd-row-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .rd-row-head .rd-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .rd-id {
+    flex-wrap: wrap;
+  }
+}
+.rd-msg code {
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: var(--soft, #f1f5f9);
+  border-radius: 4px;
+  padding: 0 4px;
+}

@@ -3,11 +3,13 @@
 </h1>
 
 <p align="center">
-  <strong>Build a Drupal component, try it on a page from your site, and compare the result before you export.</strong>
+  <strong>Find out why Drupal Canvas hides your components, see every state they can render in, and fix them before you ship.</strong>
 </p>
 
 <p align="center">
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+  <a href="#check-canvas-readiness">Readiness</a> &nbsp; · &nbsp;
+  <a href="#run-the-check-in-ci">CI</a> &nbsp; · &nbsp;
   <a href="#try-it-on-a-page">Walkthrough</a> &nbsp; · &nbsp;
   <a href="docs/guide.md#browse-a-remote-site">SSH</a> &nbsp; · &nbsp;
   <a href="#use-your-coding-assistant">MCP</a> &nbsp; · &nbsp;
@@ -24,6 +26,28 @@
 </p>
 
 The demo uses the CanvasDeck frontend with **simulated Claude responses**. [Try the two prompts](film/README.md#try-the-claude-workflow) to create a draft and ask Claude to add a meeting point.
+
+## Check Canvas readiness
+
+Open a Drupal project, a theme or an SSH folder. CanvasDeck lands on **Canvas readiness**: every component in the scan, grouped by what Canvas will do with it.
+
+- **Hidden in Canvas.** These are the rules Drupal Canvas applies before it lists a component, checked against its `ComponentMetadataRequirementsChecker`. They cover a prop without a `title`, a required prop without an example, an example outside its type or `enum`, an empty enum value, a slot without a title, array `minItems` rules, a reserved category and prop shapes Canvas has no field for.
+- **Needs attention.** These don't hide the component, but editors will notice. They cover a Twig variable that is not a prop or slot (it always renders empty), a prop the template never uses, a slot that is never printed, an enum without `meta:enum` labels, and `noUi` or `obsolete` status.
+
+Most issues have a **Fix** button, and **Fix all** applies every fix for one component. A fix edits the YAML in a local draft, keeping your comments and key order, so you can review it before exporting. The original files stay untouched.
+
+**States** renders one component in every combination worth checking: each enum value, booleans on and off, each optional prop empty, long text, extreme numbers, an empty slot, phone and desktop widths, and Arabic right-to-left. Cards that overflow, render nothing or fail in Twig are marked, and **Show only problems** hides the rest. **States** is also available on any draft you are editing.
+
+## Run the check in CI
+
+`canvasdeck-check` uses the same rules from the command line. It exits with 1 when any component would be hidden in Canvas.
+
+```powershell
+canvasdeck-check web/themes/custom/mytheme
+canvasdeck-check web/themes/custom/mytheme --json
+```
+
+Your coding assistant can run the same check over MCP with `check_component`, and `propose_component` returns the readiness result for every proposal.
 
 ## Import a component
 
@@ -82,7 +106,7 @@ Open **MCP setup**, choose a project and run **Test connection**. Copy the gener
 
 > Read the episode teaser. Propose a field trip card with the same heading style, a date, a venue and a registration link. Reuse the theme classes where possible.
 
-The bundled MCP server exposes `list_components`, `read_component` and `propose_component`. Open **Proposals** to review the result as a draft. The server cannot install it.
+The bundled MCP server exposes `list_components`, `read_component`, `check_component` and `propose_component`. Open **Proposals** to review the result as a draft. The server cannot install it.
 
 [Set up MCP for a local or SSH project](docs/guide.md#set-up-mcp)
 

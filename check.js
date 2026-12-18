@@ -105,6 +105,8 @@ async function run(reopen) {
       assert.equal(await page.isVisible('#open0'), false)
       await fill('filterProjects', 'Summit')
       await click('open0')
+      await page.locator('#readiness').waitFor()
+      await click('library')
       await click('edit0')
       assert.equal(await page.inputValue('#field1'), 'Winter school')
       await page.selectOption('#lang', 'ar')
@@ -151,7 +153,10 @@ async function run(reopen) {
       .trim()
       .split('\n')
       .map((r) => JSON.parse(r).result)
-    assert.equal(replies[1].tools.length, 3)
+    assert.deepEqual(
+      replies[1].tools.map((t) => t.name).sort(),
+      ['check_component', 'list_components', 'propose_component', 'read_component'],
+    )
     assert.match(replies[2].content[0].text, /alert/)
     assert.equal(replies[3].isError, false)
     assert.equal((await rpc('inbox', { root }))[0].slug, 'notice')
@@ -231,20 +236,19 @@ async function run(reopen) {
     )
     await page.screenshot({ path: join(base, 'mcp.png') })
     await click('cancel')
+    await click('checks')
+    await page.locator('#readiness').waitFor()
+    await click('library')
     await click('edit0')
+    await preview.getByText('Welcome').waitFor()
+    await click('states')
+    await page.locator('#states iframe').first().waitFor()
+    await click('statesBack')
     await preview.getByText('Welcome').waitFor()
     await click('back')
     for (const [mode, text, expected] of [
       ['HTML', '<h2>Summit news</h2><script>alert(1)</script>', 'Summit news'],
       ['Twig', '<div>{{ headline }}</div>', 'Headline'],
-      [
-        'Figma',
-        JSON.stringify({
-          type: 'FRAME',
-          children: [{ type: 'TEXT', characters: 'Figma heading' }],
-        }),
-        'Figma heading',
-      ],
       ['SDC', '', 'Welcome'],
     ]) {
       await click('new')

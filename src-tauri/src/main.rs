@@ -3,6 +3,7 @@ mod connect;
 mod pages;
 mod project;
 mod providers;
+mod readiness;
 mod remote;
 mod site;
 
@@ -235,6 +236,16 @@ async fn save_mcp_config(content: String) -> Result<bool, String> {
         .map_err(|e| e.to_string())?;
     Ok(true)
 }
+#[tauri::command]
+fn readiness(scan: Value) -> Value {
+    readiness::report(&scan)
+}
+
+#[tauri::command]
+fn readiness_component(name: String, yaml: String, twig: String, css: String) -> Value {
+    readiness::check(&name, &yaml, &twig, &css)
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -246,6 +257,8 @@ fn main() {
             pages::page_html,
             replace_once,
             inbox,
+            readiness,
+            readiness_component,
             site::canvas_status,
             remote::ssh_hosts,
             remote::ssh_browse,

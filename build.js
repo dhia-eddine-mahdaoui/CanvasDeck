@@ -11,5 +11,5 @@ await build({
   alias: { twig: resolve('node_modules/twig/twig.min.js') },
   legalComments: 'eof',
 })
-for (const file of ['index.html', 'studio.css', 'details.css'])
+for (const file of ['index.html', 'studio.css', 'details.css', 'readiness.css', 'states.css'])
   copyFileSync('ui/' + file, 'desktop-dist/' + file)

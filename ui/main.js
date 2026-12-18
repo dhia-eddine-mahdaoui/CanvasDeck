@@ -1,5 +1,7 @@
 import { readBundle, bindImport, importPanel } from './import.js'
 import { pageStudio } from './pages.js'
+import { readinessView, bindReadiness, applyFixes } from './readiness.js'
+import { stateCases, statesView, bindStates } from './states.js'
 import {
   createIcons,
   House,
@@ -35,6 +37,8 @@ import {
   Pencil,
   Search,
   ArrowRight,
+  ShieldCheck,
+  LayoutGrid,
 } from 'lucide'
 import { parse, stringify } from 'yaml'
 import {
@@ -81,6 +85,8 @@ const icons = {
   Pencil,
   Search,
   ArrowRight,
+  ShieldCheck,
+  LayoutGrid,
 }
 const $ = (id) => document.getElementById(id)
 const invoke = (name, args = {}) => window.__TAURI__.core.invoke(name, args)
@@ -174,6 +180,7 @@ function rail() {
  <small>Workspace</small>
  ${nav('projects', 'house', 'Home', view === 'Projects')}
  ${nav('railAdd', 'folder-plus', 'New project')}
+ ${p?.root ? nav('checks', 'shield-check', 'Canvas readiness', view === 'Readiness') : ''}
  ${p ? nav('library', 'blocks', 'Components', ['Components', 'Edit', 'Create'].includes(view)) + nav('pages', 'panels-top-left', 'Canvas pages', view === 'Pages') + nav('resources', 'layers', 'Theme and fields', view === 'Resources') + nav('railCreate', 'plus', 'Add component') : ''}
  <small>Connections</small>
  ${nav('railLocal', 'folder-open', 'Open folder')}
@@ -254,6 +261,7 @@ function shell(title, body, actions = '', side = '') {
   on('projects', projects)
   on('settings', settings)
   on('library', library)
+  on('checks', readiness)
   on('resources', resources)
   on('importProject', () => {
     source = 'SDC'
@@ -281,32 +289,6 @@ function projectInfo() {
  ${button('refresh', 'Refresh inventory', 'outline', 'refresh-cw')}<hr>
  <h3>Assistant</h3><p>${esc(providerLabel())}</p>${button('inbox', 'MCP proposals', '', 'inbox')}`
 }
-const starters = [
-  [
-    'Event card',
-    'Calendar, venue and registration',
-    'calendar-days',
-    'Event card with date, location and blue button',
-  ],
-  [
-    'Hero banner',
-    'Headline, artwork and action',
-    'panels-top-left',
-    'Hero banner with image and purple button',
-  ],
-  [
-    'Pricing plan',
-    'Price, benefits and sign-up',
-    'badge-dollar-sign',
-    'Pricing card with badge, price and teal button',
-  ],
-  [
-    'Testimonial',
-    'Quote and speaker',
-    'quote',
-    'Testimonial with author role and purple badge',
-  ],
-]
 function projects() {
   p = d = scan = null
   view = 'Projects'
@@ -325,18 +307,16 @@ function projects() {
   shell(
     'Workspace',
     `
- <div class="hero"><div class="heroCopy"><div class="kicker">${icon('blocks')} Drupal component studio</div>
- <h2>${list ? 'Continue building' : 'Build your first component'}</h2>
- <p>${list ? esc(db.projects[0].name) + ' · ' + db.projects.length + ' project' + (db.projects.length === 1 ? '' : 's') + ' and ' + draftCount + ' saved draft' + (draftCount === 1 ? '' : 's') : 'Turn a brief, design or existing markup into an editable Drupal component.'}</p>
- <div class="row">${button('start', list ? 'Resume project' : 'Start from a brief', 'primary', list ? 'arrow-right' : 'sparkles')}${button('import', 'Import component', 'outline', 'file-code')}</div></div>
- <div class="scene" aria-hidden="true"><div class="sheet backsheet"></div><div class="sheet middle"></div><div class="sheet front"><div class="sky"><i></i></div><b></b><b></b><b></b></div><div class="chip">${icon('code-xml')}</div><div class="dotchip">${icon('sparkles')}</div></div></div>
+ <div class="hero"><div class="heroCopy"><div class="kicker">${icon('shield-check')} Canvas readiness for Drupal SDC</div>
+ <h2>${list ? 'Continue with ' + esc(db.projects[0].name) : 'Find out why Canvas hides your components'}</h2>
+ <p>${list ? db.projects.length + ' project' + (db.projects.length === 1 ? '' : 's') + ' and ' + draftCount + ' saved draft' + (draftCount === 1 ? '' : 's') + '. Check again after every change to your theme.' : 'Open a Drupal project or theme. CanvasDeck checks every component against the rules Canvas applies, renders each one in every state, and fixes what it can in a local draft.'}</p>
+ <div class="row">${button('start', list ? 'Check project' : 'Open Drupal project', 'primary', list ? 'arrow-right' : 'folder-open')}${button('import', 'Check one component', 'outline', 'file-code')}</div></div></div>
  <div class="quick">${action('connect', 'folder-open', 'Open Drupal project', 'Local, DDEV or Docksal')}${action('remoteStart', 'server', 'Browse SSH', 'Explore a remote site')}${action('mcpStart', 'plug', 'Connect MCP', 'Set up a coding assistant')}</div>
- ${recent}
- <section class="starter"><h2>Start with a template</h2><div class="templates">${starters.map(([name, desc, ico], i) => `<button id="template${i}" class="template"><div class="swatch">${icon(ico)}<i></i><b></b></div><strong>${name}</strong><small>${desc}</small></button>`).join('')}</div></section>`,
+ ${recent}`,
     button('add', 'New project', 'primary', 'plus'),
   )
   on('add', () => connect(false))
-  on('start', () => (list ? openProject(db.projects[0]) : startDraft('Brief')))
+  on('start', () => (list ? openProject(db.projects[0]) : connect(true)))
   on('import', () => startDraft('SDC'))
   on('connect', () => connect(true))
   on('remoteStart', () => connect(true, false, true))
@@ -354,9 +334,6 @@ function projects() {
     $('noMatch').hidden = visible > 0
   })
   db.projects.forEach((x, i) => on('open' + i, () => openProject(x)))
-  starters.forEach(([name, , , prompt], i) =>
-    on('template' + i, () => startDraft('Brief', name, prompt)),
-  )
 }
 async function startDraft(kind, name, prompt) {
   let item = db.projects.find((x) => x.scratch && !x.root)
@@ -679,7 +656,7 @@ function connect(existing, attach = false, sshFirst = false) {
       $('modal').close()
       p = item
       scan = result
-      library()
+      p.root ? readiness() : library()
     } catch (e) {
       err.textContent = describe(e)
     }
@@ -705,7 +682,7 @@ async function openProject(x) {
   p = x
   scan = null
   await refresh()
-  if (p === x) library()
+  if (p === x) (p.root ? readiness() : library())
 }
 function library() {
   if (!p) return projects()
@@ -756,6 +733,91 @@ function library() {
   bind('search', list)
   bind('filter', list)
   list()
+}
+// Readiness: the project home. Rust checks every scanned component against
+// the rules Canvas applies, and each fix opens a local draft to review.
+let report = null,
+  checkedAt = null,
+  stopStates = null
+function scanned(entry) {
+  for (const t of scan?.themes || [])
+    for (const c of t.components)
+      if (c.name === entry.name && c.path === entry.path) return [c, t]
+  return []
+}
+function openScanned(entry, yaml) {
+  const [c, t] = scanned(entry)
+  if (!c) return toast('Check again: this component is no longer in the scan.')
+  addDraft({
+    ...c,
+    ...(yaml ? { yaml } : {}),
+    slug: c.name,
+    theme: t.path,
+    ...(p.host ? { server: c.path, verifiedSource: !yaml } : {}),
+  })
+}
+async function readiness(recheck = false) {
+  if (!p?.root) return library()
+  view = 'Readiness'
+  const current = p
+  if (recheck || !scan) await refresh()
+  if (current !== p) return
+  try {
+    report = scan ? await invoke('readiness', { scan }) : null
+    checkedAt = new Date()
+  } catch (e) {
+    report = null
+    toast(describe(e))
+  }
+  if (current !== p || view !== 'Readiness') return
+  shell(
+    'Canvas readiness',
+    report
+      ? `<section class="panel">${scan?.incomplete ? '<p class="notice error">Some project files could not be read, so some components may be missing from this report.</p>' : ''}<div id="readiness">${readinessView(report, { project: p, checkedAt })}</div></section>`
+      : `<div class="empty"><h3>Cannot read this project</h3><p>Check the folder or SSH connection, then check again.</p>${button('retryCheck', 'Check again', 'outline', 'refresh-cw')}</div>`,
+    button('library2', 'Components', 'outline', 'blocks'),
+  )
+  on('library2', library)
+  on('retryCheck', () => readiness(true))
+  if (!report) return
+  bindReadiness($('readiness'), report, {
+    onFix(entry, fixes) {
+      const [c] = scanned(entry)
+      if (!c) return toast('Check again: this component is no longer in the scan.')
+      try {
+        openScanned(entry, applyFixes(c.yaml, fixes))
+        toast('Fixed in a local draft. Review it, then export.')
+      } catch (e) {
+        toast(describe(e))
+      }
+    },
+    onOpen: (entry) => openScanned(entry),
+    onStates(entry) {
+      const [c, t] = scanned(entry)
+      if (c) states({ ...c, theme: t.path }, readiness)
+    },
+    onRecheck: () => readiness(true),
+  })
+}
+// States: one component rendered in every meaningful prop combination.
+function states(c, back) {
+  stopStates?.()
+  view = 'States'
+  const cases = stateCases(c, {
+    langs: ['en', 'ar'],
+    values: c.values?.[locale] || {},
+  })
+  shell(
+    c.name + ' · states',
+    `<section class="panel"><div id="states">${statesView(c, cases, (x) => render(c, x.values, x.lang, themeContext(c)))}</div></section>`,
+    button('statesBack', 'Back', 'outline', 'arrow-left'),
+  )
+  stopStates = bindStates($('states'))
+  on('statesBack', () => {
+    stopStates?.()
+    stopStates = null
+    back()
+  })
 }
 function resources() {
   view = 'Resources'
@@ -858,7 +920,7 @@ const ai = (prompt, image = null) =>
   })
 function create() {
   view = 'Create'
-  const modes = ['Brief', 'SDC', 'HTML', 'Twig', 'Screenshot', 'Figma']
+  const modes = ['SDC', 'HTML', 'Twig', 'Brief', 'Screenshot']
   const label = {
     Brief: 'Describe the component and its editable content',
     HTML: 'HTML with optional style block',
@@ -1163,11 +1225,16 @@ function edit(c, section = 'Inputs') {
  )}</div>
  <div class="viewport"><iframe sandbox="allow-same-origin" id="preview" title="Component preview"></iframe></div>${controls}</section>`,
     button('back', 'Components', '', 'arrow-left') +
+      button('states', 'States', 'outline', 'layout-grid') +
       button('tryPage', 'Try on page', 'outline', 'panels-top-left') +
       button('export', 'Export new copy', 'primary', 'download'),
     sidebar,
   )
   on('back', library)
+  on('states', () => {
+    const draft = d
+    states(draft, () => edit(draft, tab))
+  })
   on('configure', settings)
   on('export', exportDialog)
   on('saveServer', saveToServer)

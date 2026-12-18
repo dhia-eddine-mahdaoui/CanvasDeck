@@ -220,19 +220,18 @@ dialog:has(.comparisons) {
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  border: 1px solid #d4e1ff;
-  background:
-    radial-gradient(ellipse at 90% 80%, #c7ceff, transparent 55%),
-    linear-gradient(120deg, #eff5ff 15%, #e4ebff 64%, #dbddff);
-  border-radius: 20px;
-  min-height: 240px;
+  border: 1px solid #dde3ec;
+  background: #fff;
+  border-radius: 12px;
+  min-height: 200px;
   display: flex;
   align-items: center;
   padding: 32px 4%;
   box-shadow: 0 3px 8px #1b396406;
 }
 .heroCopy {
-  width: 62%;
+  width: 100%;
+  max-width: 720px;
   position: relative;
   z-index: 1;
 }

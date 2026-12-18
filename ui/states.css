@@ -1,0 +1,221 @@
+/* States view: one component in many prop combinations. */
+.st-root {
+  --st-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --st-problem: var(--red, #b31d3a);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.st-root code {
+  font-family: var(--st-mono);
+  font-size: 12.5px;
+}
+.st-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 0;
+  background: #f3f5f8;
+  border-bottom: 1px solid var(--line, #dce1e9);
+}
+.st-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.st-chip {
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  padding: 4px 10px;
+  border: 1px solid var(--line, #dce1e9);
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+}
+.st-chip:hover {
+  border-color: #b8c1cf;
+}
+.st-chip[aria-pressed='true'] {
+  border-color: var(--blue, #003cc5);
+  background: var(--soft, #edf3ff);
+  color: var(--blue, #003cc5);
+}
+.st-chip:focus-visible,
+.st-toggle input:focus-visible {
+  outline: 2px solid var(--blue, #003cc5);
+  outline-offset: 2px;
+}
+.st-chip-count {
+  color: var(--muted, #616b7c);
+  font-variant-numeric: tabular-nums;
+}
+.st-chip-problems {
+  color: var(--st-problem);
+  font-weight: 600;
+}
+.st-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--muted, #616b7c);
+}
+.st-summary {
+  font-variant-numeric: tabular-nums;
+}
+.st-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #20242e;
+  cursor: pointer;
+  user-select: none;
+}
+.st-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.st-group-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.st-group-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted, #616b7c);
+}
+.st-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  gap: 12px;
+}
+.st-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--line, #dce1e9);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.st-card.st-problem {
+  border-color: var(--st-problem);
+  box-shadow: inset 3px 0 0 var(--st-problem);
+}
+.st-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line, #dce1e9);
+  font-size: 12.5px;
+}
+.st-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-meta {
+  flex: none;
+  font-family: var(--st-mono);
+  font-size: 11.5px;
+  color: var(--muted, #616b7c);
+}
+.st-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line, #dce1e9);
+  background: #fdf3f5;
+}
+.st-flags:empty {
+  display: none;
+}
+.st-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--st-problem);
+}
+.st-flag::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--st-problem);
+}
+.st-stage {
+  max-height: 440px;
+  overflow: auto;
+  scrollbar-width: thin;
+  background: #f6f7f9;
+}
+.st-viewport {
+  margin-inline: auto;
+  overflow: hidden;
+  background: white;
+}
+.st-frame {
+  display: block;
+  border: 0;
+  width: 100%;
+  height: 160px;
+  transform-origin: 0 0;
+  background: white;
+}
+.st-error {
+  margin: 0;
+  height: 360px;
+  overflow: auto;
+  padding: 12px;
+  font: 12px/1.5 var(--st-mono);
+  color: var(--st-problem);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #fdf3f5;
+}
+.st-note {
+  color: var(--muted, #616b7c);
+}
+.st-empty {
+  padding: 32px;
+  text-align: center;
+  color: var(--muted, #616b7c);
+  border: 1px dashed var(--line, #dce1e9);
+  border-radius: 8px;
+}
+/* One flowing grid across groups: the chips and card labels name the prop,
+   so single-card groups don't each take a full row. */
+.st-flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.st-flow .st-group,
+.st-flow .st-grid {
+  display: contents;
+}
+.st-flow .st-group-title {
+  display: none;
+}
+.st-flow [hidden] {
+  display: none !important;
+}
