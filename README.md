@@ -17,21 +17,23 @@
 
 <p align="center">
   <a href="docs/media/canvasdeck.mp4">
-    <img src="docs/media/canvasdeck.gif" width="860" alt="Dragging the Field trip draft between two episodes in a local page snapshot and comparing the result with the original.">
+    <img src="docs/media/canvasdeck.gif" width="860" alt="A simulated Claude revision adds a meeting point and changes the booking link in CanvasDeck.">
   </a>
   <br>
-  <a href="docs/media/canvasdeck.mp4"><strong>Watch the demo with sound</strong></a> &nbsp; · &nbsp; 45 seconds &nbsp; · &nbsp; 1080p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
+  <a href="docs/media/canvasdeck.mp4"><strong>Watch the Claude workflow with sound</strong></a> &nbsp; · &nbsp; 45 seconds &nbsp; · &nbsp; 1440p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
 </p>
+
+The demo uses the CanvasDeck frontend with **simulated Claude responses**. [Try the two prompts](film/README.md#try-the-claude-workflow) to create a draft and ask Claude to add a meeting point.
 
 ## Try it on a page
 
 **Where would you invite listeners to join a trip?** Place the Lake Braies booking card between two episodes of Field Notes. Then switch to a phone width and check whether the next episode is still easy to find.
 
-| Original page | With the Field trip draft |
+| Original page | With the Sunrise trip revision |
 | :---: | :---: |
 | [![Two episodes on the Field Notes page](docs/media/before.png)](docs/media/before.png) | [![Lake Braies by boat between First light in the Dolomites and Beneath the Milky Way](docs/media/after.png)](docs/media/after.png) |
 
-[Try the Alpine edition locally](film/README.md#try-the-alpine-edition) with the component, photographs and saved page from the demo. The screenshots show the Windows app. The film recreates the workflow in React and Remotion using the same theme CSS.
+[Try the Alpine edition locally](film/README.md#try-the-alpine-edition) with the component, photographs and saved page from the demo. The revision keeps the original draft and adds a sixth field for the meeting point.
 
 To try your own theme, open a **Single Directory Component (SDC)** or start a draft with **Add component**.
 
@@ -57,7 +59,7 @@ Choose **New project → Add component** and try an event card with a date, venu
 
 ## Inside the component
 
-[![Field trip in the desktop editor with the Lake Braies preview, editable fields and local checks](docs/media/editor.png)](docs/media/editor.png)
+[![Sunrise trip with the new meeting point in the preview and editable fields](docs/media/editor.png)](docs/media/editor.png)
 
 | Start with | What you can do |
 | --- | --- |

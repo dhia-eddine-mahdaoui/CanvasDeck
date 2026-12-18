@@ -1,4 +1,4 @@
-// An original 18-bar score. One beat lasts 15 frames at 24 fps.
+// An original 18-bar score. 96 BPM.
 import { seconds, clicks } from './timing.mjs'
 export function score() {
   const sr = 48000,
@@ -141,10 +141,10 @@ export function score() {
   }
   clicks.forEach((t) => tick(t, 0.14))
   for (const [t, n] of [
-    [4, 19],
-    [8.78, 7],
-    [10.88, 9],
-    [17.9, 5],
+    [5.93, 19],
+    [12.8, 9],
+    [13.91, 9],
+    [15.07, 7],
   ])
     for (let i = 0; i < n; i++)
       tick(
@@ -152,14 +152,14 @@ export function score() {
         0.024 + noise() * 0.009,
         noise() * 0.4,
       )
-  for (const t of [1.78, 12.88, 24.17, 30.15, 40.72]) {
+  for (const t of [1.78, 9.81, 17.52, 29.43, 34.36]) {
     note(t, 81, 0.089, -0.09, 0.135)
     note(t + 0.094, 88, 0.062, 0.18, 0.195)
   }
   for (const [at, len] of [
     [3.17, 0.7],
     [15.34, 0.48],
-    [21.79, 1.23],
+    [27.5, 1.23],
     [33.4, 0.8],
     [41.7, 0.75],
   ]) {

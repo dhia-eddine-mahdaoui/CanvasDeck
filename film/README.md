@@ -1,14 +1,29 @@
-# CanvasDeck walkthrough
+# Creating and revising a Drupal component with Claude
 
-This 45-second Remotion composition recreates the desktop UI in React. The flow follows the Summit test project and the [Field Notes sample](../sample/theme). The stills in the [main README](../README.md) are captures from the Windows app.
+The 45-second film uses the built CanvasDeck frontend in Chrome. Playwright captures the interface at 3600 × 2250. Remotion handles the framing, pointer, typing and captions. The final video is 2560 × 1440 at 30 fps.
+
+**The Claude responses are simulated.** [The capture script](capture.mjs) supplies two fixed responses to the frontend and keeps the project in memory. It blocks network requests. CanvasDeck renders the drafts, switches tabs and handles the page interactions. The film stops in the export dialog.
 
 | Time | Action |
 | --- | --- |
-| 0:00 | See the Lake Braies booking card in context. |
-| 0:04 | Start an event card from a brief, edit its title and reuse a project class. |
-| 0:15 | Find Field Notes on a development site. |
-| 0:20 | Drag the field trip between episodes. Switch between the original and draft, then try a 390 px viewport. |
-| 0:37 | Return to the component and export a new folder. |
+| 0:03 | Choose Anthropic and enter a Claude model ID. |
+| 0:05 | Ask for a Lake Braies booking card that uses the theme’s `alpine-trip` class. |
+| 0:12 | Ask for an editable meeting point and a new booking link label. |
+| 0:18 | Check the sixth field, its value in the preview and its Twig expression. |
+| 0:25 | Drop the revision between the episodes. Compare layouts and check the 390 px preview. |
+| 0:39 | Review the two drafts and choose the revision for export. |
+
+## Try the Claude workflow
+
+For a live request, [configure Anthropic](../docs/guide.md#providers-and-assistants) and open the Summit folder. Under **Add component → Brief**, try this prompt.
+
+> Create a Lake Braies boat trip card for 18 July. Use the alpine-trip theme class. Include the date, location and a booking link.
+
+Review the first result, then enter the following under **Request a revision** and select **Suggest changes**.
+
+> Add an editable meeting point: Boathouse at 06:30. Rename the link to “Book the sunrise trip”.
+
+A live revision sends the request and the current component source to Anthropic. CanvasDeck opens the response as a separate draft. The examples in the film use the [sample Twig structure](summit/components/field-trip/field-trip.twig). Live results will vary.
 
 ## Try the Alpine edition
 
@@ -20,27 +35,30 @@ The [theme stylesheet](summit/global.css) supplies the photography and typograph
 
 The sample uses these photographs from [Unsplash](https://unsplash.com/license).
 
-- [Lakeside boathouse](https://images.unsplash.com/photo-1470770841072-f978cf4d019e) for the first episode and opening sequence
+- [Lakeside boathouse](https://images.unsplash.com/photo-1470770841072-f978cf4d019e) for the first episode
 - [View from the rowboat](https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1) for the field trip
-- [Night sky over the mountains](https://images.unsplash.com/photo-1519681393784-d120267933ba) for the second episode and closing sequence
+- [Night sky over the mountains](https://images.unsplash.com/photo-1519681393784-d120267933ba) for the second episode
 
 ## Render
 
-Use Node.js 22+, Google Chrome and FFmpeg with libx264 and AAC. The layout uses Windows fonts including Segoe UI and Georgia. Set the `FFMPEG` environment variable if the executable is outside your PATH.
+Use Node.js 22+, Google Chrome and FFmpeg with libx264 and AAC. The captures use Windows fonts. Set `FFMPEG` to the executable path if it is outside your PATH.
 
-From this directory, run the following commands.
+Start at the repository root and run these commands in PowerShell.
 
 ```powershell
 npm ci
-node render.mjs 6 23 28 35
+npm run build
+cd film
+npm ci
 npm run render
 ```
 
-The first render command saves four stills for a framing check. The second writes the complete MP4 and the looping placement comparison GIF to `out/`. Copy the reviewed files to [docs/media](../docs/media) to update the README.
+The render script captures the frontend and produces the MP4 and looping GIF in `out/`. For a quick check, run `node capture.mjs` followed by `node render.mjs 6 16 18 31` to render selected frames. The screenshots for the README are `before.png`, `placed.png` and `edited.png` in `out/frames/`.
 
 ## Edit
 
-- [index.jsx](index.jsx) contains the UI, captions, camera positions and cursor paths. All times are in seconds. The example site address is illustrative. Rendering runs locally without connecting to a Drupal site.
+- [capture.mjs](capture.mjs) drives the built UI and checks the draft count, new field and updated link label.
+- [index.jsx](index.jsx) sets the camera, captions and pointer paths. The typing masks follow the text layout of the sample prompts.
 - [timing.mjs](timing.mjs) holds the frame rate, runtime and click cues.
-- [score.mjs](score.mjs) synthesizes an original stereo track and interaction sounds at 48 kHz. The music runs at 96 BPM. There are no external audio samples.
-- [render.mjs](render.mjs) bundles the composition, seeks the Remotion player in Chrome and pipes frames to FFmpeg. After changing only the score or GIF cut, reuse `out/silent.mp4` with `node render.mjs finish`.
+- [score.mjs](score.mjs) synthesizes the original stereo track and interaction sounds at 48 kHz.
+- [render.mjs](render.mjs) sends lossless PNG frames to FFmpeg. After changing only the score or GIF cut, reuse `out/silent.mp4` with `node render.mjs finish`.

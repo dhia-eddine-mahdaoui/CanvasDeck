@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
 import { spawn, execFileSync } from 'node:child_process'
@@ -36,13 +37,13 @@ if (args[0] === 'finish') {
   )
   run(
     '-ss',
-    '20',
+    '9.8',
     '-t',
-    '12.5',
+    '11.6',
     '-i',
     'out/silent.mp4',
     '-filter_complex',
-    '[0:v]fps=10,scale=860:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
+    '[0:v]fps=10,scale=1120:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
     '-loop',
     '0',
     'out/canvasdeck.gif',
@@ -56,6 +57,10 @@ const bundle = await build({
   define: { 'process.env.NODE_ENV': '"production"' },
   loader: { '.svg': 'text', '.jpg': 'dataurl', '.css': 'text' },
 })
+writeFileSync(
+  'out/player.html',
+  '<!doctype html><meta charset=utf-8><style>body{margin:0;overflow:hidden}</style><div id=root></div>',
+)
 const browser = await chromium.launch({
   channel: 'chrome',
   args: [
@@ -67,12 +72,10 @@ const browser = await chromium.launch({
 try {
   const worker = async () => {
     const page = await browser.newPage({
-      viewport: { width: 1920, height: 1080 },
+      viewport: { width: 2560, height: 1440 },
     })
     page.on('pageerror', (e) => console.error(e))
-    await page.setContent(
-      '<style>body{margin:0;overflow:hidden}</style><div id="root"></div>',
-    )
+    await page.goto(pathToFileURL('out/player.html').href)
     await page.addScriptTag({ content: bundle.outputFiles[0].text })
     await page.waitForFunction(() => window.ready === 0, null, {
       timeout: 10000,
@@ -83,14 +86,14 @@ try {
         while (window.ready !== f) await new Promise(requestAnimationFrame)
         await Promise.all([...document.images].map((img) => img.decode()))
       }, frame)
-      return page.screenshot({ type: 'jpeg', quality: 96, timeout: 20000 })
+      return page.screenshot({ type: 'png', timeout: 20000 })
     }
   }
   if (args.length) {
     const grab = await worker()
     for (const t of args)
       writeFileSync(
-        'out/' + t + '.jpg',
+        'out/' + t + '.png',
         await grab(Math.round(Number(t) * fps)),
       )
   } else {
@@ -106,7 +109,7 @@ try {
         '-framerate',
         String(fps),
         '-vcodec',
-        'mjpeg',
+        'png',
         '-i',
         '-',
         '-vf',
@@ -122,9 +125,9 @@ try {
         '-threads',
         '4',
         '-preset',
-        'veryfast',
+        'fast',
         '-crf',
-        '15',
+        '13',
         'out/silent.mp4',
       ],
       { stdio: ['pipe', 'inherit', 'inherit'] },
