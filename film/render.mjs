@@ -37,9 +37,9 @@ if (args[0] === 'finish') {
   )
   run(
     '-ss',
-    '9.8',
+    '45',
     '-t',
-    '11.6',
+    String(seconds - 45),
     '-i',
     'out/silent.mp4',
     '-filter_complex',

@@ -101,6 +101,28 @@ const scenes = [
     820,
     'Export a new folder. Keep the original component intact.',
   ],
+  [45, 'importer', 720, 450, 1440, 'Already have a Drupal component?'],
+  [
+    47.4,
+    'selected',
+    720,
+    450,
+    1440,
+    'Check its fields before importing a copy.',
+  ],
+  [50, 'album', 605, 560, 1190, 'Change the format and stock status.'],
+  [
+    52.3,
+    'sold',
+    605,
+    560,
+    1190,
+    'The template replaces the price with “Sold out”.',
+  ],
+  [55, 'rail', 605, 550, 1180, 'Enter a delay in minutes.'],
+  [56.8, 'delayed', 605, 550, 1180, 'The departure board updates immediately.'],
+  [58.8, 'exhibit', 605, 562, 1200, 'Change the gallery and admission rule.'],
+  [60.6, 'members', 605, 562, 1200, 'The changes stay in your local draft.'],
 ]
 const points = [
   [0, 944, 516],
@@ -152,7 +174,30 @@ const points = [
   [42.46, ...hit.edited_export],
   [42.8, ...hit.edited_export],
   [43.62, ...hit.export_write],
-  [45, ...hit.export_write],
+  [44.99, ...hit.export_write],
+  [45, 300, 696],
+  [46.1, ...hit.importer_sample2],
+  [47.35, ...hit.importer_sdc],
+  [47.5, ...hit.importer_sdc],
+  [48.25, 1260, 213],
+  [48.72, 1260, 352],
+  [49.92, ...hit.selected_generate],
+  [50.06, ...hit.selected_generate],
+  [51.12, ...hit.album_field2],
+  [52.24, ...hit.album_field5],
+  [52.5, ...hit.album_field5],
+  [53.43, 1030, 548],
+  [54.99, 1030, 548],
+  [55, 628, 726],
+  [56.68, ...hit.rail_field5],
+  [56.95, ...hit.rail_field5],
+  [57.8, 245, 515],
+  [58.79, 245, 515],
+  [58.8, 581, 700],
+  [59.57, ...hit.exhibit_field3],
+  [60.54, ...hit.exhibit_field5],
+  [60.77, ...hit.exhibit_field5],
+  [61.55, 1007, 585],
 ]
 function Pointer({ t }) {
   const elapsed = t - Math.max(-1, ...clicks.filter((v) => v <= t))
@@ -223,6 +268,10 @@ function Film() {
     keys.push([35.2, 605, 488, 1170], [36.27, 690, 435, 1240])
   if (name === 'mobile')
     keys.push([37.38, 604, 515, 1020], [39.25, 604, 515, 1020])
+  if (name === 'sold')
+    keys.push([53.1, 605, 560, 1190], [54.77, 605, 443, 1020])
+  if (name === 'delayed') keys.push([58.55, 605, 427, 1010])
+  if (name === 'members') keys.push([62.25, 605, 449, 1030])
   const [u, v, w] = path(t, keys),
     scale = W / w
   const x = Math.max(0, Math.min(1440 - w, u - w / 2)),
@@ -243,7 +292,7 @@ function Film() {
   const typing = name === 'empty' || name === 'focus'
   const subtitleAlpha = Math.min(
     progress(t, start, start + 0.14),
-    1 - progress(t, 44.7, 45),
+    1 - progress(t, seconds - 0.3, seconds),
   )
   useLayoutEffect(() => {
     window.ready = frame
@@ -266,7 +315,13 @@ function Film() {
             ')',
         }}
       >
-        {photo(name)}
+        {photo(
+          name === 'album' && t >= 51.15
+            ? 'digital'
+            : name === 'exhibit' && t >= 59.6
+              ? 'gallery'
+              : name,
+        )}
         {typing &&
           (name === 'empty'
             ? [[5.91, 8.33, 133, 425, 787, 31]]
@@ -345,7 +400,7 @@ function Film() {
       <div
         style={{
           position: 'absolute',
-          bottom: 28,
+          ...(t >= 45 ? { top: 28 } : { bottom: 28 }),
           width: '100%',
           display: 'flex',
           justifyContent: 'center',
@@ -377,7 +432,7 @@ function Film() {
             color: '#151515',
           }}
         >
-          Claude  ·  Simulated responses
+          Claude · Simulated responses
         </span>
       )}
     </AbsoluteFill>

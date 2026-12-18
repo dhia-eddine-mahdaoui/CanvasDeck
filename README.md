@@ -17,13 +17,19 @@
 
 <p align="center">
   <a href="docs/media/canvasdeck.mp4">
-    <img src="docs/media/canvasdeck.gif" width="860" alt="A simulated Claude revision adds a meeting point and changes the booking link in CanvasDeck.">
+    <img src="docs/media/canvasdeck.gif" width="860" alt="Importing a Drupal component and editing a record release, train departure and exhibition listing.">
   </a>
   <br>
-  <a href="docs/media/canvasdeck.mp4"><strong>Watch the Claude workflow with sound</strong></a> &nbsp; · &nbsp; 45 seconds &nbsp; · &nbsp; 1440p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
+  <a href="docs/media/canvasdeck.mp4"><strong>Watch the full demo with sound</strong></a> &nbsp; · &nbsp; 1 min 03 sec &nbsp; · &nbsp; 1440p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
 </p>
 
 The demo uses the CanvasDeck frontend with **simulated Claude responses**. [Try the two prompts](film/README.md#try-the-claude-workflow) to create a draft and ask Claude to add a meeting point.
+
+## Import a component
+
+Open **Import component** from Home or your component library. Drop the matching `.component.yml` and `.twig` files together, plus an optional `.css` file. Review the field names, types and required values before you create a local draft. The original files stay untouched.
+
+Under **Try an example**, open a [record release](sample/components/record) and switch **In stock** to **False** to replace the price with “Sold out”. Or enter a delay on the [departure board](sample/components/departure) and change the admission rule on the [exhibition listing](sample/components/exhibition). Each example has six editable fields.
 
 ## Try it on a page
 

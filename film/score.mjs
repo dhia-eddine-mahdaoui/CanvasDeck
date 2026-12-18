@@ -1,4 +1,4 @@
-// An original 18-bar score. 96 BPM.
+// An original score. 96 BPM.
 import { seconds, clicks } from './timing.mjs'
 export function score() {
   const sr = 48000,
@@ -49,29 +49,31 @@ export function score() {
     [71, 66, 68, 76],
     [73, 69, 66, 62],
   ]
-  for (let bar = 0; bar < 18; bar++) {
+  const bars = seconds / (4 * beat)
+  for (let bar = 0; bar < bars; bar++) {
     const at = bar * 4 * beat,
-      k = bar === 17 ? 1 : bar % 4,
+      k = bar === bars - 1 ? 1 : bar % 4,
       [bass, ...keys] = chords[k]
-    const g = bar === 17 ? 0.67 : 1
+    const g = bar === bars - 1 ? 0.67 : 1
     keys.forEach((n, i) =>
       note(at + 0.021 * i, n, 0.057 * g, (i - 1.5) * 0.34, 0.96, true),
     )
     note(at, bass, 0.132 * g, 0, 0.72, true)
-    if (bar > 0 && bar < 17) note(at + beat * 2.52, bass + 12, 0.067, 0, 0.33)
+    if (bar > 0 && bar < bars - 1)
+      note(at + beat * 2.52, bass + 12, 0.067, 0, 0.33)
     const rhythm = bar % 2 ? [0.5, 1.52, 2.5, 3.53] : [0.02, 1, 1.75, 3]
     rhythm.forEach((b, i) => {
       if (
-        (bar === 17 && i > 0) ||
+        (bar === bars - 1 && i > 0) ||
         (bar > 1 && bar < 8 && i === 2) ||
         (bar === 11 && i > 1)
       )
         return
-      const n = bar === 17 ? 81 : motif[k][i]
+      const n = bar === bars - 1 ? 81 : motif[k][i]
       note(at + b * beat, n, (i === 0 ? 0.078 : 0.055) * g, 0.17, 0.36)
       note(at + (b + 0.75) * beat, n, 0.013 * g, -0.56, 0.39)
     })
-    if (bar < 2 || bar === 11 || bar >= 17) continue
+    if (bar < 2 || bar === 11 || bar >= bars - 1) continue
     for (const b of [0, 2.5]) {
       sound(
         at + b * beat,

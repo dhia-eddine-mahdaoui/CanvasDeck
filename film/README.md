@@ -1,8 +1,8 @@
 # Creating and revising a Drupal component with Claude
 
-The 45-second film uses the built CanvasDeck frontend in Chrome. Playwright captures the interface at 3600 × 2250. Remotion handles the framing, pointer, typing and captions. The final video is 2560 × 1440 at 30 fps.
+The 62.5-second film uses the built CanvasDeck frontend in Chrome. Playwright captures the interface at 3600 × 2250. Remotion handles the framing, pointer, typing and captions. The final video is 2560 × 1440 at 30 fps.
 
-**The Claude responses are simulated.** [The capture script](capture.mjs) supplies two fixed responses to the frontend and keeps the project in memory. It blocks network requests. CanvasDeck renders the drafts, switches tabs and handles the page interactions. The film stops in the export dialog.
+**The Claude responses are simulated.** [The capture script](capture.mjs) supplies two fixed responses to the frontend and keeps the project in memory. It blocks network requests. CanvasDeck renders the drafts, switches tabs and handles the page interactions. The capture closes the export dialog without writing any files, then imports a local sample.
 
 | Time | Action |
 | --- | --- |
@@ -12,6 +12,10 @@ The 45-second film uses the built CanvasDeck frontend in Chrome. Playwright capt
 | 0:18 | Check the sixth field, its value in the preview and its Twig expression. |
 | 0:25 | Drop the revision between the episodes. Compare layouts and check the 390 px preview. |
 | 0:39 | Review the two drafts and choose the revision for export. |
+| 0:45 | Inspect six fields from an imported record release. |
+| 0:50 | Change the format and mark the record as sold out. |
+| 0:55 | Enter a 12-minute delay on the train departure board. |
+| 0:59 | Change the gallery and admission rule on an exhibition listing. |
 
 ## Try the Claude workflow
 
