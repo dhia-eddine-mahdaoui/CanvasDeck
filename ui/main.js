@@ -286,6 +286,8 @@ function shell(title, body, actions = '', side = '') {
   on('inbox', inbox)
   on('attach', () => connect(true, true))
 }
+const counted = (list, noun) =>
+  `${list?.length ?? '–'} ${noun}${list?.length === 1 ? '' : 's'}`
 function projectInfo() {
   if (!p)
     return `<h3>Workspace</h3><p>Open a Drupal directory or start with an empty folder. CanvasDeck keeps your drafts on this computer.</p><hr><h3>Connections</h3><p>Local directory, DDEV and Docksal</p><p>SSH · read only</p><hr><p>Provider keys stay in your environment.</p>`
@@ -293,7 +295,7 @@ function projectInfo() {
     return `<h3>${esc(p.name)}</h3><p>Drafts are saved on this computer. Connect a development project to discover themes and install components.</p>${button('attach', 'Connect project', 'outline', 'folder-open')}<hr><h3>Assistant</h3><p>${esc(providerLabel())}</p>`
   return `<h3>${esc(p.name)}</h3><p class="path">${esc((p.host ? p.host + ':' : '') + p.root)}</p>
  <div class="badge">${esc(scan?.environment || 'Disconnected')}</div>
- <hr><h3>Project inventory</h3><p>${scan?.themes.length ?? '–'} themes</p><p>${scan?.fields.length ?? '–'} fields</p><p>${scan?.tokens.length ?? '–'} design tokens</p>
+ <hr><h3>Project inventory</h3><p>${counted(scan?.themes, 'theme')}</p><p>${counted(scan?.fields, 'field')}</p><p>${counted(scan?.tokens, 'design token')}</p>
  ${button('refresh', 'Refresh inventory', 'outline', 'refresh-cw')}<hr>
  <h3>Assistant</h3><p>${esc(providerLabel())}</p>${button('inbox', 'MCP proposals', '', 'inbox')}`
 }
@@ -1511,7 +1513,7 @@ function exportDialog() {
     invoke('schema_changes', { before: d.original.yaml, after: d.yaml })
       .then((changes) => {
         if (!changes.breaking.length || !$('exportChanges')) return
-        $('exportChanges').innerHTML = `<div class="notice error"><strong>Breaking for content that uses the original</strong><ul>${changes.breaking.map((x) => `<li>${esc(x.message)}</li>`).join('')}</ul><p>A new copy leaves existing pages alone. Replacing the original would affect them.</p></div>`
+        $('exportChanges').innerHTML = `<div class="notice error"><strong>Breaking for content that uses the original</strong><ul>${changes.breaking.map((x) => `<li>${esc(x.message).replace(/`([^`]+)`/g, '<code>$1</code>')}</li>`).join('')}</ul><p>A new copy leaves existing pages alone. Replacing the original would affect them.</p></div>`
       })
       .catch(() => {})
   on('write', async () => {

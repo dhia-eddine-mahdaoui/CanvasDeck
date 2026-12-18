@@ -10,7 +10,7 @@
 .route-card__meta span:first-child { color: #111; font-weight: 600; }
 .route-card__title {
   margin: 8px 0 0;
-  font: normal 34px/1.1 Georgia, serif;
+  font: normal 30px/1.1 Georgia, serif;
   letter-spacing: -0.04em;
   white-space: nowrap;
 }

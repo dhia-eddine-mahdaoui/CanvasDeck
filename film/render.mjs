@@ -5,28 +5,56 @@ import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { score } from './score.mjs'
-import { fps, seconds, chapters } from './timing.mjs'
+import { fps, seconds, chapters, lines } from './timing.mjs'
+import voice from './voice/voice.json' with { type: 'json' }
 const ff = process.env.FFMPEG || 'ffmpeg'
 const out = 'out'
 mkdirSync(out, { recursive: true })
 const run = (...args) =>
   execFileSync(ff, ['-loglevel', 'error', '-y', ...args], { stdio: 'inherit' })
 const args = process.argv.slice(2)
-if (args[0] === 'audio') {
+// Every spoken line on one track, placed at its caption.
+function narration() {
+  const sr = 48000,
+    track = Buffer.alloc(Math.round(seconds * sr) * 2)
+  for (const { text, start } of lines) {
+    if (!voice[text]) throw Error('Not recorded yet, run node say.mjs: ' + text)
+    const pcm = execFileSync(
+      ff,
+      ['-loglevel', 'error', '-i', 'voice/' + voice[text].file, '-f', 's16le', '-ac', '1', '-ar', String(sr), '-'],
+      { maxBuffer: 1 << 26 },
+    )
+    pcm.copy(track, Math.round(start * sr) * 2)
+  }
+  writeFileSync('out/voice.pcm', track)
+}
+// The music steps back while the narrator speaks.
+function mix() {
   writeFileSync('out/music.wav', score())
+  narration()
+  run(
+    '-i', 'out/music.wav',
+    '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', 'out/voice.pcm',
+    '-filter_complex',
+    '[1:a]highpass=f=70,loudnorm=I=-16:TP=-2:LRA=7,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit[v][key];' +
+      '[0:a]volume=-9dB,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[m];[m][key]sidechaincompress=threshold=0.03:ratio=5:attack=30:release=450[bed];' +
+      '[bed][v]amix=inputs=2:duration=first,volume=2,alimiter=limit=0.89:level=disabled[out]',
+    '-map', '[out]', '-ar', '48000', 'out/mix.wav',
+  )
+}
+if (args[0] === 'audio') {
+  mix()
   process.exit(0)
 }
 if (args[0] === 'finish') {
-  writeFileSync('out/music.wav', score())
+  mix()
   run(
     '-i',
     'out/silent.mp4',
     '-i',
-    'out/music.wav',
+    'out/mix.wav',
     '-c:v',
     'copy',
-    '-af',
-    'volume=2.5dB',
     '-c:a',
     'aac',
     '-b:a',

@@ -22,7 +22,7 @@
     <img src="docs/media/canvasdeck.gif" width="860" alt="A readiness report listing three of twelve components that Canvas will hide, with Fix all applying both fixes to a draft.">
   </a>
   <br>
-  <a href="docs/media/canvasdeck.mp4"><strong>Watch the full demo with sound</strong></a> &nbsp; · &nbsp; 2 min 30 sec &nbsp; · &nbsp; 1440p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
+  <a href="docs/media/canvasdeck.mp4"><strong>Watch the narrated demo</strong></a> &nbsp; · &nbsp; 2 min 50 sec &nbsp; · &nbsp; 1440p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
 </p>
 
 The demo covers readiness, states, the CLI and MCP, changing and moving components, building them, pages and remote sites. It runs the CanvasDeck frontend with sample projects. The readiness reports and terminal output come from the real `canvasdeck-check`, and the Claude responses are **simulated**. [Try the two prompts](film/README.md#try-the-claude-workflow) to create a draft and ask Claude to add a meeting point.
@@ -40,7 +40,7 @@ Most issues have a **Fix** button, and **Fix all** applies every fix for one com
 
 **Check again** compares the result with the last check, for example "Since 14:02: 2 new, 3 fixed", and tags each new issue. For a local project, **Watch files** checks again whenever a component, theme or library file is saved.
 
-[![A field trip card in every state, with Renders nothing and Overflows flags](docs/media/states.png)](docs/media/states.png)
+[![A route card in every state, with Renders nothing and Overflows flags](docs/media/states.png)](docs/media/states.png)
 
 **States** renders one component in every combination worth checking: each enum value, booleans on and off, each optional prop empty, long text, extreme numbers, an empty slot, phone and desktop widths, and Arabic right-to-left. Cards that overflow, render nothing or fail in Twig are marked, and **Show only problems** hides the rest. **States** is also available on any draft you are editing.
 

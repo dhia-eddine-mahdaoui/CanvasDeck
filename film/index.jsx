@@ -24,13 +24,10 @@ const point = (p) => {
   if (!hit[p]) throw Error('Unknown target ' + p)
   return hit[p]
 }
-// A camera spec is [cx, cy, width] or [targetKey, width].
-const spec = (c) => (typeof c[0] === 'string' ? [...point(c[0]), c[1]] : c)
-const keyframed = (cam) => Array.isArray(cam[0]) && typeof cam[0][0] === 'number' && Array.isArray(cam[0][1])
-function camera(s, lt) {
-  if (!keyframed(s.cam)) return spec(s.cam)
-  return path(lt, s.cam.map(([t, c]) => [t, ...spec(c)]))
-}
+// The whole 1280 × 720 app window, above a band for the caption.
+const APP = [1280, 720],
+  WIN = { w: 2176, h: 1224, left: 192, top: 40 },
+  scale = WIN.w / APP[0]
 const at = (list, lt, first) => (list || []).filter((x) => lt >= x[0]).reduce((_, x) => x[1], first)
 const captionOf = (s, lt) => (Array.isArray(s.cap) ? at(s.cap, lt, s.cap[0][1]) : s.cap)
 
@@ -38,7 +35,7 @@ const captionOf = (s, lt) => (Array.isArray(s.cap) ? at(s.cap, lt, s.cap[0][1]) 
 // before it arrives and rests between moves.
 const pointer = []
 {
-  let last = [930, 300]
+  let last = [830, 260]
   for (const s of scenes) {
     if (s.kind) continue
     for (const [t, target] of s.ptr || []) {
@@ -100,15 +97,11 @@ function Pointer({ t }) {
 const still = (id, clipPath) => (
   <img
     src={'frames/' + id + '.png'}
-    style={{ position: 'absolute', width: 1440, height: 900, inset: 0, clipPath }}
+    style={{ position: 'absolute', width: APP[0], height: APP[1], inset: 0, clipPath }}
   />
 )
 
 function UI({ s, lt, t }) {
-  const [u, v, w] = camera(s, lt),
-    scale = W / w
-  const x = Math.max(0, Math.min(1440 - w, u - w / 2)),
-    y = Math.max(0, Math.min(900 - H / scale, v - H / scale / 2))
   const shot = at(s.swap, lt, s.shot)
   const [px, py] = path(t, pointer)
   let wipe = null
@@ -122,7 +115,7 @@ function UI({ s, lt, t }) {
       const top = by + pad + i * row
       return (
         <React.Fragment key={i}>
-          {still(to, `inset(${top}px ${1440 - bx - bw * f}px ${900 - top - row}px ${bx}px)`)}
+          {still(to, `inset(${top}px ${APP[0] - bx - bw * f}px ${APP[1] - top - row}px ${bx}px)`)}
           {f < 1 && (
             <div style={{ position: 'absolute', left: bx + 10 + (bw - 20) * f, top: top + 4, height: row - 8, width: 1, background: '#111' }} />
           )}
@@ -131,30 +124,38 @@ function UI({ s, lt, t }) {
     })
   }
   return (
-    <AbsoluteFill style={{ background: '#f3f4f6', overflow: 'hidden' }}>
+    <AbsoluteFill style={{ background: '#ecebe7' }}>
       <div
         style={{
           position: 'absolute',
-          transformOrigin: '0 0',
-          transform: `translate(${-x * scale}px,${-y * scale}px) scale(${scale})`,
+          left: WIN.left,
+          top: WIN.top,
+          width: WIN.w,
+          height: WIN.h,
+          overflow: 'hidden',
+          background: '#fff',
+          outline: '1px solid #c9c8c3',
+          boxShadow: '0 10px 40px #0000001a',
         }}
       >
-        {still(shot)}
-        {wipe}
+        <div style={{ position: 'absolute', transformOrigin: '0 0', transform: `scale(${scale})` }}>
+          {still(shot)}
+          {wipe}
+        </div>
       </div>
-      <div style={{ position: 'absolute', left: (px - x) * scale, top: (py - y) * scale }}>
+      <div style={{ position: 'absolute', left: WIN.left + px * scale, top: WIN.top + py * scale }}>
         <Pointer t={t} />
       </div>
       {s.sim && (
         <span
           style={{
             position: 'absolute',
-            right: 18,
-            top: 16,
+            left: WIN.left,
+            bottom: 46,
             background: '#fff',
             border: '1px solid #999',
             padding: '7px 14px 9px',
-            fontSize: 28,
+            fontSize: 24,
             color: '#151515',
           }}
         >
@@ -300,17 +301,18 @@ function Terminal({ s, lt }) {
   )
 }
 function Mcp({ lt }) {
-  // The request on one line, then the response with each fix on one line and
-  // long messages shortened, large enough to read. The two issues fill the page.
+  // The real answer without its long messages, so all of it fits on the page.
   const request = JSON.stringify({ name: 'check_component', arguments: { name: 'hut-card' } })
-  const response = JSON.stringify(cli.mcp, null, 2)
+  const [{ name, status, issues }] = cli.mcp.components
+  const response = JSON.stringify(
+    { name, status, issues: issues.map(({ rule, prop, severity, fix }) => ({ rule, prop, severity, fix })) },
+    null,
+    2,
+  )
     .replace(/\{\n\s+"kind"[^}]*\}/g, (m) => m.replace(/\s*\n\s*/g, ' '))
-    .replace(/("message": ")([^"]{58})[^"]*"/g, '$1$2…"')
     .split('\n')
   const LH = 48,
-    view = 18,
-    shown = Math.min(view, response.filter((_, i) => lt >= 1.6 + i * 0.07).length),
-    scroll = 0
+    shown = response.filter((_, i) => lt >= 1.6 + i * 0.07).length
   return (
     <Window title="canvasdeck-mcp · stdio">
       <div style={{ font: `22px/1 ${sans}`, color: '#666', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
@@ -322,8 +324,8 @@ function Mcp({ lt }) {
       <div style={{ font: `22px/1 ${sans}`, color: '#666', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 14 }}>
         CanvasDeck → coding assistant
       </div>
-      <div style={{ height: view * LH, overflow: 'hidden', font: `33px/${LH}px ${mono}`, WebkitMaskImage: 'linear-gradient(#000 88%, transparent)' }}>
-        <div style={{ transform: `translateY(${-scroll}px)` }}>
+      <div style={{ font: `33px/${LH}px ${mono}` }}>
+        <div>
           {response.slice(0, shown).map((l, i) => (
             <div
               key={i}

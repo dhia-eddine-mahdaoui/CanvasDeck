@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "voice": "node say.mjs",
     "render": "node capture.mjs && node render.mjs && node render.mjs finish"
   },
   "dependencies": {

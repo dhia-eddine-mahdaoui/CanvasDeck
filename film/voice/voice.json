@@ -1,0 +1,186 @@
+{
+  "CanvasDeck shows why Drupal Canvas hides a component, and helps you fix it.": {
+    "file": "de83782ae100.mp3",
+    "dur": 3.558
+  },
+  "Open a Drupal project.": {
+    "file": "b1f5a4ea2e8a.mp3",
+    "dur": 1.185
+  },
+  "CanvasDeck lists the components Canvas will hide, and why.": {
+    "file": "7b7201952b56.mp3",
+    "dur": 2.896
+  },
+  "Each issue names the prop and the rule it breaks.": {
+    "file": "d7a9dd4cd3aa.mp3",
+    "dur": 2.277
+  },
+  "Filter to the hidden components.": {
+    "file": "f93fa780d25d.mp3",
+    "dur": 1.444
+  },
+  "Fix all applies both fixes.": {
+    "file": "82bbc79f92a4.mp3",
+    "dur": 1.545
+  },
+  "The fixes go into a local draft. Project files stay unchanged.": {
+    "file": "7bf0759c28b1.mp3",
+    "dur": 3.845
+  },
+  "Since the check at 14:02: two new issues, three fixed.": {
+    "file": "8156ce56747b.mp3",
+    "dur": 3.828
+  },
+  "Watch files checks again when a component file changes.": {
+    "file": "cb18369bef47.mp3",
+    "dur": 2.805
+  },
+  "States renders one component with every value it can take.": {
+    "file": "46bf3b62c7d2.mp3",
+    "dur": 3.028
+  },
+  "Cards that render nothing or overflow are flagged.": {
+    "file": "a585003c8661.mp3",
+    "dur": 2.605
+  },
+  "Phone width, and Arabic set right to left.": {
+    "file": "679cfa043f52.mp3",
+    "dur": 2.024
+  },
+  "Show only the problems.": {
+    "file": "cecd42da811b.mp3",
+    "dur": 1.298
+  },
+  "The same check runs from the command line. It exits 1 on blockers.": {
+    "file": "b4e79c696195.mp3",
+    "dur": 3.603
+  },
+  "Compare with a saved baseline, or with another branch.": {
+    "file": "a1000ebc3a36.mp3",
+    "dur": 2.538
+  },
+  "Coding assistants call check_component over MCP.": {
+    "file": "c4777f101a20.mp3",
+    "dur": 2.738
+  },
+  "Test the bundled MCP server, then copy its configuration.": {
+    "file": "57f321c0ba43.mp3",
+    "dur": 3.244
+  },
+  "Proposals from an assistant open as drafts for review.": {
+    "file": "fce3c0b0fb04.mp3",
+    "dur": 2.692
+  },
+  "Rename a prop in the YAML and the Twig.": {
+    "file": "a224296a6af1.mp3",
+    "dur": 1.82
+  },
+  "Export warns that pages using the old name lose its value.": {
+    "file": "7e5b0dbea0d3.mp3",
+    "dur": 2.997
+  },
+  "Apply to source lists breaking changes first.": {
+    "file": "263f5ec5d154.mp3",
+    "dur": 2.21
+  },
+  "Then the diff for each file.": {
+    "file": "f3531678c3bb.mp3",
+    "dur": 1.119
+  },
+  "Confirm, and the original files are backed up before writing.": {
+    "file": "14746da3753e.mp3",
+    "dur": 2.909
+  },
+  "Copy a component to another project. CanvasDeck checks what would break.": {
+    "file": "16059f55578e.mp3",
+    "dur": 3.689
+  },
+  "Rename the copy and point theme references at the new theme.": {
+    "file": "18eeef010c69.mp3",
+    "dur": 2.93
+  },
+  "Import an existing SDC component.": {
+    "file": "c9dac01ab1ac.mp3",
+    "dur": 2.004
+  },
+  "Check its fields, then create an editable copy.": {
+    "file": "d9310156b19a.mp3",
+    "dur": 2.282
+  },
+  "Change the format and the stock status.": {
+    "file": "509537fcc5bf.mp3",
+    "dur": 1.935
+  },
+  "Enter a delay. The departure board updates.": {
+    "file": "f9e4cd7b3a6b.mp3",
+    "dur": 2.391
+  },
+  "Choose Anthropic and enter a Claude model ID.": {
+    "file": "cdcf256c6bd5.mp3",
+    "dur": 2.596
+  },
+  "Describe the component and name the theme class to reuse.": {
+    "file": "06d94419292e.mp3",
+    "dur": 2.847
+  },
+  "The first draft uses the Summit theme.": {
+    "file": "33a9acc1ac26.mp3",
+    "dur": 1.852
+  },
+  "Ask for an editable meeting point and a new link label.": {
+    "file": "adbd29676fe3.mp3",
+    "dur": 2.56
+  },
+  "The revision adds the field to the form and the preview.": {
+    "file": "b562afe6f1c8.mp3",
+    "dur": 2.507
+  },
+  "Enter English and Arabic values. The preview reads right to left.": {
+    "file": "74fada0ae434.mp3",
+    "dur": 3.747
+  },
+  "Compare the original with the draft.": {
+    "file": "dd46f1be01cd.mp3",
+    "dur": 1.426
+  },
+  "Reuse a class from the project stylesheet.": {
+    "file": "c6e020e21b08.mp3",
+    "dur": 2.052
+  },
+  "Or edit the YAML, Twig and CSS directly.": {
+    "file": "e230f3f33ec1.mp3",
+    "dur": 2.53
+  },
+  "Drop the draft into a copy of a real page.": {
+    "file": "e82cdb6fd36c.mp3",
+    "dur": 2.116
+  },
+  "Compare it with the original page.": {
+    "file": "f92d4472726e.mp3",
+    "dur": 1.396
+  },
+  "Check the same page at 390 pixels.": {
+    "file": "c70a9099317c.mp3",
+    "dur": 2.615
+  },
+  "Export writes a new folder. The original stays as it was.": {
+    "file": "4c4c1d075f12.mp3",
+    "dur": 3.194
+  },
+  "Ask Drush whether Canvas enabled the installed component.": {
+    "file": "dee752c37fe5.mp3",
+    "dur": 2.776
+  },
+  "Browse a site over SSH, starting from your saved hosts.": {
+    "file": "ab7fb46813c6.mp3",
+    "dur": 2.908
+  },
+  "Replacing a server original needs a backup and a typed confirmation.": {
+    "file": "e52f13d638f4.mp3",
+    "dur": 3.29
+  },
+  "CanvasDeck. Check your components, fix them and move them between projects.": {
+    "file": "f2e8066bb6bd.mp3",
+    "dur": 3.89
+  }
+}

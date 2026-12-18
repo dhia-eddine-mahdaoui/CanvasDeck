@@ -1,8 +1,8 @@
 // An original score. 96 BPM.
-import { seconds, clicks } from './timing.mjs'
+import { seconds, clicks, typing, chapters } from './timing.mjs'
 export function score() {
   const sr = 48000,
-    N = seconds * sr,
+    N = Math.round(seconds * sr),
     left = new Float32Array(N),
     right = new Float32Array(N)
   const tau = 2 * Math.PI,
@@ -142,34 +142,12 @@ export function score() {
     )
   }
   clicks.forEach((t) => tick(t, 0.14))
-  for (const [t, n] of [
-    [5.93, 19],
-    [12.8, 9],
-    [13.91, 9],
-    [15.07, 7],
-  ])
-    for (let i = 0; i < n; i++)
-      tick(
-        t + 0.126 * i + noise() * 0.017,
-        0.024 + noise() * 0.009,
-        noise() * 0.4,
-      )
-  for (const t of [1.78, 9.81, 17.52, 29.43, 34.36]) {
-    note(t, 81, 0.089, -0.09, 0.135)
-    note(t + 0.094, 88, 0.062, 0.18, 0.195)
-  }
-  for (const [at, len] of [
-    [3.17, 0.7],
-    [15.34, 0.48],
-    [27.5, 1.23],
-    [33.4, 0.8],
-    [41.7, 0.75],
-  ]) {
-    let low = 0
-    sound(at, len, 0.12, (t) => {
-      low = 0.944 * low + 0.056 * noise()
-      return low * 0.093 * sin((Math.PI * t) / len) ** 2
-    })
+  for (const [a, b] of typing)
+    for (let t = a; t < b; t += 0.126)
+      tick(t + noise() * 0.017, 0.024 + noise() * 0.009, noise() * 0.4)
+  for (const t of chapters.slice(1)) {
+    note(t + 0.1, 81, 0.05, -0.09, 0.135)
+    note(t + 0.194, 88, 0.036, 0.18, 0.195)
   }
   const wav = Buffer.alloc(44 + N * 4)
   wav.write('RIFF')

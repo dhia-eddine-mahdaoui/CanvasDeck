@@ -227,11 +227,14 @@ const browser = await chromium.launch({
   args: ['--force-color-profile=srgb'],
 })
 mkdirSync('out/frames', { recursive: true })
+// 16:9, like the film, so a still shows the whole window.
+const VIEW = { width: 1280, height: 720 }
 const targets = {},
   boxes = {},
-  missing = []
+  missing = [],
+  outside = []
 const page = await browser.newPage({
-  viewport: { width: 1440, height: 900 },
+  viewport: VIEW,
   deviceScaleFactor: 2.5,
 })
 page.setDefaultTimeout(6000)
@@ -284,8 +287,8 @@ await page.addInitScript((f) => {
           case 'mcp_check':
             return {
               command: 'C:\\Program Files\\CanvasDeck\\canvasdeck-mcp.exe',
-              args: ['--root', args.root || f.ROOT],
-              tools: ['list_components', 'read_component', 'check_component', 'list_fields', 'list_tokens', 'propose_component'],
+              args: [args.root || f.ROOT],
+              tools: ['list_components', 'read_component', 'check_component', 'propose_component'],
               count: f.scan.themes[0].components.length,
             }
           case 'save_mcp_config':
@@ -298,7 +301,7 @@ await page.addInitScript((f) => {
             return { status: 'ready', issues: [] }
           case 'apply_local':
             return {
-              backup: f.ROOT + '\\.canvasdeck\\backups\\2026-12-18-1426\\' + args.slug,
+              backup: 'C:\\Users\\Alex\\AppData\\Local\\com.canvasdeck.studio\\backups\\summit-5f1c09ab27de4410\\' + args.slug + '-1797593160000',
               written: [args.slug + '.component.yml', args.slug + '.twig'],
               removed: [],
             }
@@ -323,6 +326,12 @@ const loc = (s) =>
 const el = loc
 const click = (s) => loc(s).first().click()
 const preview = page.frameLocator('#preview')
+// Scroll just far enough to show a control that sits below the window edge.
+const reveal = (s) =>
+  loc(s).first().evaluate((e) => {
+    e.style.scrollMarginBottom = '28px'
+    e.scrollIntoView({ block: 'end' })
+  })
 // marks: { key: selector } — the centre and box of each are saved for the film.
 async function take(name, marks = {}) {
   await page.waitForTimeout(200)
@@ -330,6 +339,9 @@ async function take(name, marks = {}) {
   for (const [key, s] of Object.entries(marks)) {
     const box = await loc(s).first().boundingBox()
     if (!box) throw Error(name + ': ' + key + ' not visible')
+    const cx = box.x + box.width / 2,
+      cy = box.y + box.height / 2
+    if (cx < 0 || cy < 0 || cx > VIEW.width || cy > VIEW.height) outside.push(name + '_' + key)
     targets[name + '_' + key] = [box.x + box.width / 2, box.y + box.height / 2]
     boxes[name + '_' + key] = [box.x, box.y, box.width, box.height]
   }
@@ -377,6 +389,7 @@ await section('readiness', async () => {
   await click('tabYAML')
   const code = await el('code').inputValue()
   assert.match(code, /title: Altitude/)
+  await reveal('code')
   await take('fixedYaml', { code: 'code', compare: 'compare' })
 })
 
@@ -412,6 +425,7 @@ await section('mcp', async () => {
   await take('mcpSetup', ['testMcp'])
   await click('testMcp')
   await el('config').waitFor({ state: 'visible' })
+  await el('modal').evaluate((m) => m.scrollTo(0, m.scrollHeight))
   await take('mcpReady', ['config', 'copyConfig'])
   await page.keyboard.press('Escape')
   await click('railInbox')
@@ -461,6 +475,7 @@ await section('assistant', async () => {
   await el('projectClass').fill('alpine-trip')
   await take('design', ['projectClass', 'applyClass'])
   await click('tabTwig')
+  await reveal('code')
   await take('twig', ['code', 'tryPage'])
   // Try on page
   await click('tryPage')
@@ -515,6 +530,7 @@ await section('import', async () => {
   await take('selected', ['generate', 'inspect'])
   await click('generate')
   await preview.getByText('Night Crossing').waitFor()
+  await reveal('field5')
   await take('album', ['field2', 'field5'])
   await el('field2').selectOption('Digital')
   await preview.getByText(/Digital/).waitFor()
@@ -526,6 +542,7 @@ await section('import', async () => {
   await click('importProject')
   await click('sample1')
   await preview.getByText('On time').waitFor()
+  await reveal('field5')
   await take('rail', ['field5'])
   await el('field5').fill('12')
   await preview.getByText('+12 min').waitFor()
@@ -566,6 +583,7 @@ await section('ssh', async () => {
   await take('sshHome', ['dir1'])
   await click('dir1')
   await page.getByText('Selected folder').waitFor()
+  await reveal('open')
   await take('sshPicked', ['open'])
   await click('open')
   await el('.rd-headline').waitFor()
@@ -576,6 +594,7 @@ await section('ssh', async () => {
   await el('code').fill(source.replace("examples: ['Reserve a seat']", "examples: ['Reserve a place']"))
   await el('code').blur()
   await el('saveServer').waitFor()
+  await reveal('saveServer')
   await take('remoteDraft', ['saveServer'])
   await click('saveServer')
   await el('unlockOnce').check()
@@ -663,3 +682,4 @@ writeFileSync('out/cli.json', JSON.stringify(cli, null, 2))
 writeFileSync('out/targets.json', JSON.stringify({ targets, boxes, prompt, request, missing }))
 await browser.close()
 console.log(Object.keys(targets).length + ' targets; missing sections: ' + (missing.join(', ') || 'none'))
+if (outside.length) console.log('Outside the window: ' + outside.join(', '))
