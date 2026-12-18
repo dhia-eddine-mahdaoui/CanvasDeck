@@ -14,7 +14,7 @@ This 45-second Remotion composition recreates the desktop UI in React. The flow 
 
 Open the [Summit folder](summit) as a trusted local project in CanvasDeck. In **Components**, open **Field trip** as a draft. Choose **Try on page → Load page**, select [field-notes.html](summit/field-notes.html) and load the snapshot. Drag the draft between the two episodes. No running Drupal site or provider account is required.
 
-The [theme stylesheet](summit/global.css) supplies the photography and typography in both the desktop sample and the film. The [field-trip component](summit/components/field-trip) includes editable examples. The episode markup adapts a Drupal-rendered Field Notes page for this demo. The waveform and play icons are decorative, and the reservation link is a placeholder.
+The [theme stylesheet](summit/global.css) supplies the photography and typography in both the desktop sample and the film. The [field-trip component](summit/components/field-trip) includes editable examples. The episode markup adapts a Drupal-rendered Field Notes page for this demo. The reservation link is a placeholder.
 
 ### Photography
 

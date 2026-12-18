@@ -6,21 +6,13 @@ import sheet from './summit/global.css'
 import dawn from './summit/dawn.jpg'
 import stars from './summit/stars.jpg'
 import braies from './summit/braies.jpg'
-import waveText from './summit/wave.svg'
-import playText from './summit/play.svg'
-const wave = 'data:image/svg+xml,' + encodeURIComponent(waveText),
-  play = 'data:image/svg+xml,' + encodeURIComponent(playText)
 const styles = sheet
   .replaceAll('dawn.jpg', dawn)
   .replaceAll('stars.jpg', stars)
   .replaceAll('braies.jpg', braies)
-  .replaceAll('wave.svg', wave)
-  .replaceAll('play.svg', play)
 import { clicks, fps, seconds } from './timing.mjs'
 
-const blue = '#1547db',
-  ink = '#14203c',
-  mint = '#ffe0ab'
+const blue = '#1547db'
 const smooth = (x) => x * x * (3 - 2 * x)
 const ease = (t, a, b) => smooth(Math.min(1, Math.max(0, (t - a) / (b - a))))
 const pos = (left, top, width, height) => ({
@@ -39,19 +31,19 @@ function track(t, points) {
   return a.slice(1).map((x, j) => mix(x, b[j + 1], ease(t, a[0], b[0])))
 }
 const css = `
-.narrow .episode-teaser::after{width:34px;height:34px;background-size:14px}.narrow .alpine-trip{background-size:cover}.unformatted {font:17px 'Segoe UI';color:#183b36;padding:12px 24px;border-left:3px solid #a8bdb5}
+.unformatted {font:17px 'Segoe UI';color:#191919;padding:12px 24px;border-left:3px solid #ddd}
 .unformatted h2{font:normal 37px Georgia;letter-spacing:-1px;margin:9px 0}
-.unformatted p{margin:10px 0}.unformatted a{margin-left:24px;color:#145e60;text-decoration:underline}.episode-teaser,.episode-teaser.night{margin:0}
+.unformatted p{margin:10px 0}.unformatted a{margin-left:24px;color:#161616;text-decoration:underline}.episode-teaser,.episode-teaser.night{margin:0}
 
 *{box-sizing:border-box}
-.film{font:20px 'Segoe UI',Arial;color:#fff;background:radial-gradient(ellipse at 68% 60%,#174b47 0%,#102c2d 46%,#06191d 92%)}
-.ui{position:absolute;background:#f3f6fb;color:#17243d;width:1440px;height:850px;overflow:hidden;border-radius:20px;box-shadow:0 28px 85px #01071d99,0 0 0 1px #ffffff59;transform-origin:0 0;font-size:18px}
+.film{font:20px 'Segoe UI',Arial;color:#151515;background:#fff}
+.ui{position:absolute;background:#f3f6fb;color:#17243d;width:1440px;height:850px;overflow:hidden;border:1px solid #d8d8d8;transform-origin:0 0;font-size:18px}
 .panel,.aside{background:white;border:1px solid #dbe1ed;border-radius:16px;box-shadow:0 4px 12px #14203c08}
 .aside{border-radius:0}
 .btn,.field,.badge{background:white;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#1643cb;white-space:nowrap;font-weight:600;font-size:17px;border:1px solid #b1c2ee;height:45px;padding:0 18px}
 .btn.fill{background:#143ed0;color:white;border-color:#143ed0;box-shadow:0 4px 10px #163ab82b}
 .field{justify-content:space-between;border-color:#acbbd1;color:#14203c;font-weight:400;font-size:18px;height:48px;padding:0 14px}
-.badge{background:#e9efff;border:none;height:32px;font-size:15px;border-radius:20px;padding:0 12px}
+.badge{background:#e9efff;border:none;height:32px;font-size:15px;border-radius:3px;padding:0 12px}
 .label{font-size:16px;font-weight:600;margin:0 0 8px}
 .tab{height:49px;padding:13px 19px;font-weight:500;color:#44557b}
 .on{color:#183ed3;border-bottom:4px solid #2047db;font-weight:700}
@@ -288,7 +280,7 @@ function Trip({ styled = 1, title = 'Lake Braies by boat' }) {
         className="alpine-trip"
         style={{
           ...pos(0, 0, '100%'),
-          clipPath: 'inset(0 ' + (1 - styled) * 100 + '% 0 0 round 14px)',
+          clipPath: 'inset(0 ' + (1 - styled) * 100 + '% 0 0)',
         }}
       >
         {content}
@@ -495,10 +487,7 @@ function Episode({ second }) {
 }
 function Stack({ p, ghost = 1, mobile = false, indicator = false }) {
   return (
-    <div
-      className={mobile ? 'narrow' : ''}
-      style={{ background: 'white', borderRadius: 14 }}
-    >
+    <div style={{ background: 'white' }}>
       <Episode mobile={mobile} />
       <div style={{ position: 'relative', height: 14 }}>
         {indicator && (
@@ -904,7 +893,7 @@ const chapters = [
   [3.5, 'Draft', 'Start with a brief in your Drupal theme.'],
   [7.67, 'Draft', 'Give the field trip a title.'],
   [10.25, 'Theme', 'Apply the theme’s alpine-trip class.'],
-  [13.52, 'Theme', 'Summit supplies the photo and fonts.'],
+  [13.52, 'Theme', 'Check the photo and type together.'],
   [15.5, 'Page preview', 'Find the page on your development site.'],
   [19.55, 'Page preview', 'Here’s our local copy of Field Notes.'],
   [21.7, 'Placement', 'Drop the trip between episodes.'],
@@ -956,7 +945,7 @@ function Studio({ t }) {
         style={{
           ...pos(94, 184, 1732, 850),
           overflow: 'hidden',
-          borderRadius: 22,
+          border: '1px solid #d9d9d9',
         }}
       >
         <div
@@ -1005,7 +994,7 @@ function Studio({ t }) {
           ...pos(1608, 74),
           textAlign: 'right',
           width: 210,
-          color: mint,
+          color: '#555',
           fontWeight: 600,
           fontSize: 20,
           letterSpacing: 2,
@@ -1014,117 +1003,80 @@ function Studio({ t }) {
       >
         {chapter}
       </div>
-      <div style={{ ...pos(94, 157, 1732, 3), background: '#ffffff20' }}>
+      <div style={{ ...pos(94, 157, 1732, 3), background: '#dedede' }}>
         <div
-          style={{ height: 3, width: (t / 42) * 100 + '%', background: mint }}
+          style={{
+            height: 3,
+            width: (t / 42) * 100 + '%',
+            background: '#181818',
+          }}
         />
       </div>
     </AbsoluteFill>
   )
 }
 function Bookend({ t, end }) {
-  const a = end ? t - 41.86 : t,
-    p = ease(a, 0, 0.68),
-    rise = ease(a, 0.24, 0.95)
+  const a = end ? t - 41.86 : t
+  const fade = ease(a, 0, 0.48)
   return (
-    <AbsoluteFill
-      style={{
-        opacity: end ? ease(a, 0, 0.38) : 1 - ease(t, 3.17, 3.55),
-        transform: 'translateY(' + (1 - p) * 25 + 'px)',
-      }}
-    >
+    <AbsoluteFill style={{ opacity: end ? fade : 1 - ease(a, 3.16, 3.54) }}>
       <div
         style={{
-          ...pos(142, 184),
+          ...pos(94, 73),
           display: 'flex',
-          gap: 22,
+          gap: 18,
           alignItems: 'center',
+          fontSize: 44,
           fontWeight: 700,
-          fontSize: 49,
           letterSpacing: -2,
         }}
       >
-        <Logo s={80} />
+        <Logo s={60} />
         CanvasDeck
       </div>
-      <div
-        style={{
-          ...pos(136, 364, 855),
-          fontSize: 92,
-          lineHeight: 1.09,
-          fontWeight: 700,
-          letterSpacing: -4,
-          opacity: rise,
-        }}
-      >
-        {end ? 'New component.' : 'A new card.'}
-        <br />
-        <span style={{ color: mint }}>
-          {end ? 'Original intact.' : 'A real page.'}
-        </span>
-      </div>
-      <div
-        style={{
-          ...pos(143, 682, 780),
-          whiteSpace: 'pre-line',
-          lineHeight: 1.44,
-          fontSize: 34,
-          color: '#f5f8ee',
-          opacity: ease(a, 0.58, 1.21),
-        }}
-      >
-        {end
-          ? 'Drupal component studio for Windows'
-          : 'Preview a Drupal component in context' +
-            String.fromCharCode(10) +
-            'before you export it.'}
-      </div>
-      <div
-        style={{
-          ...pos(949, 255, 861),
-          transform:
-            'perspective(2200px) rotateY(-9deg) rotateZ(' +
-            (end ? 3 : -3) +
-            'deg) translateY(' +
-            (1 - p) * 60 +
-            'px)',
-          opacity: p,
-        }}
-      >
-        <div
+      <div style={{ ...pos(94, 188, 1732, 1), background: '#171717' }} />
+      <div style={{ ...pos(94, 250, 730, 725), overflow: 'hidden' }}>
+        <img
+          src={end ? stars : dawn}
           style={{
-            padding: 20,
-            background: '#fffcf5',
-            borderRadius: 35,
-            border: '1px solid #ffffff6b',
-            boxShadow: '0 50px 110px #02062388',
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            transform: 'scale(' + (1.1 - a * 0.023) + ')',
           }}
-        >
-          <Stack
-            p={end ? 1 : ease(a, 1.09, 1.8)}
-            ghost={!end ? ease(a, 1.64, 1.93) : 1}
-          />
-        </div>
-        {!end && (
-          <div
-            style={{
-              ...pos(20, 166, 670),
-              transform:
-                'translate(' +
-                (1 - ease(a, 0.65, 1.92)) * 280 +
-                'px,' +
-                (1 - ease(a, 0.65, 1.92)) * -98 +
-                'px) rotate(' +
-                (1 - ease(a, 0.65, 1.92)) * 10 +
-                'deg)',
-              opacity: ease(a, 0.36, 0.73) * (1 - ease(a, 1.61, 1.92)),
-              boxShadow: '0 15px 50px #02082366',
-              borderRadius: 16,
-            }}
-          >
-            <Trip />
-          </div>
-        )}
+        />
+      </div>
+      <div
+        style={{
+          ...pos(905, 263, 920),
+          font: '26px Arial',
+          letterSpacing: -0.4,
+          color: '#444',
+        }}
+      >
+        Drupal component studio for Windows
+      </div>
+      <div
+        style={{
+          ...pos(900, 390, 942),
+          font: 'normal 108px/1.025 Georgia',
+          letterSpacing: -5.5,
+          opacity: fade,
+          transform: 'translateY(' + 22 * (1 - fade) + 'px)',
+        }}
+      >
+        {end ? 'Export a copy.' : 'Try a component'}
+        <br />
+        {end ? 'Keep the original.' : 'on your page.'}
+      </div>
+      <div
+        style={{
+          ...pos(906, 745, 920),
+          opacity: ease(a, 0.38, 0.85),
+          paddingTop: 26,
+        }}
+      >
+        <Trip />
       </div>
     </AbsoluteFill>
   )
@@ -1139,28 +1091,6 @@ function Film() {
     <AbsoluteFill className="film">
       <style>{styles}</style>
       <style>{css}</style>
-      <AbsoluteFill
-        style={{
-          backgroundImage:
-            'radial-gradient(#93b4ff33 1.3px, transparent 1.3px)',
-          backgroundSize: '27px 27px',
-          maskImage: 'linear-gradient(115deg,transparent 8%,black 100%)',
-        }}
-      />
-      {(t < 3.56 || t > 41.86) && (
-        <AbsoluteFill
-          style={{
-            backgroundImage:
-              'linear-gradient(90deg,rgba(4,23,27,.93),rgba(4,23,27,.63) 43%,rgba(5,24,26,.14)),url(' +
-              (t < 4 ? dawn : stars) +
-              ')',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center 54%',
-            transform: 'scale(' + (1.08 - (t < 4 ? t : t - 42) * 0.018) + ')',
-            opacity: t < 4 ? 1 - ease(t, 3.1, 3.56) : ease(t, 41.86, 42.28),
-          }}
-        />
-      )}
       {t < 3.56 && <Bookend t={t} />}
       {t > 3.45 && t < 42.1 && <Studio t={t} />}
       {t > 41.86 && <Bookend t={t} end />}
