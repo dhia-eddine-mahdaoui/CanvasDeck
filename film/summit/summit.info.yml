@@ -1,0 +1,7 @@
+name: Summit
+type: theme
+base theme: false
+description: Alpine edition of the Field Notes preview for CanvasDeck.
+core_version_requirement: ^10.3 || ^11
+libraries:
+  - summit/global

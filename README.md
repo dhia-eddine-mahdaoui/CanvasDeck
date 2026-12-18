@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="docs/media/canvasdeck.mp4">
-    <img src="docs/media/canvasdeck.gif" width="860" alt="Dragging the Workshop draft between two episodes in a local page snapshot and comparing the result with the original.">
+    <img src="docs/media/canvasdeck.gif" width="860" alt="Dragging the Field trip draft between two episodes in a local page snapshot and comparing the result with the original.">
   </a>
   <br>
   <a href="docs/media/canvasdeck.mp4"><strong>Watch the demo with sound</strong></a> &nbsp; · &nbsp; 45 seconds &nbsp; · &nbsp; 1080p &nbsp; · &nbsp; <a href="film/README.md">Editable source</a>
@@ -25,13 +25,15 @@
 
 ## Try it on a page
 
-**Where would you put a workshop announcement on a podcast site?** The card looks fine on its own. Drop it between two episodes and you can see how much farther a listener has to scroll to reach the next one.
+**Where would you invite listeners to join a trip?** Place the Lake Braies booking card between two episodes of Field Notes. Then switch to a phone width and check whether the next episode is still easy to find.
 
-| Original page | With the Workshop draft |
+| Original page | With the Field trip draft |
 | :---: | :---: |
-| [![Two episodes on the Field Notes page](docs/media/before.png)](docs/media/before.png) | [![Winter school between Glacier at dawn and A forest after rain](docs/media/after.png)](docs/media/after.png) |
+| [![Two episodes on the Field Notes page](docs/media/before.png)](docs/media/before.png) | [![Lake Braies by boat between First light in the Dolomites and Beneath the Milky Way](docs/media/after.png)](docs/media/after.png) |
 
-The video recreates the desktop workflow in React and Remotion. The screenshots above show CanvasDeck running on Windows with the [Field Notes sample](sample/theme) rendered by Drupal Canvas. To try the same workflow with your own theme, open a **Single Directory Component (SDC)** or start a draft with **Add component**.
+[Try the Alpine edition locally](film/README.md#try-the-alpine-edition) with the component, photographs and saved page from the demo. The screenshots show the Windows app. The film recreates the workflow in React and Remotion using the same theme CSS.
+
+To try your own theme, open a **Single Directory Component (SDC)** or start a draft with **Add component**.
 
 1. **Match your theme.** Under **Design**, choose **Reuse a project class**. CanvasDeck reads theme libraries and component CSS, so you can use the site's typography and spacing before writing any new rules.
 2. **Find a page.** Choose **Try on page → Load page**. Check the suggested Docksal or DDEV address, or enter your own. **Browse site** lists links from that page. For an unlinked page, paste its URL. For a private page, import saved HTML.
@@ -55,7 +57,7 @@ Choose **New project → Add component** and try an event card with a date, venu
 
 ## Inside the component
 
-[![Workshop in the desktop editor with the live Winter school preview, editable fields and local checks](docs/media/editor.png)](docs/media/editor.png)
+[![Field trip in the desktop editor with the Lake Braies preview, editable fields and local checks](docs/media/editor.png)](docs/media/editor.png)
 
 | Start with | What you can do |
 | --- | --- |
@@ -70,7 +72,7 @@ Local checks cover the schema, examples and Twig compilation. After exporting, u
 
 Open **MCP setup**, choose a project and run **Test connection**. Copy the generated configuration into your client and restart it. Try asking your assistant for a change that fits an existing component.
 
-> Read the episode teaser. Propose a workshop card with the same heading style, a date, a venue and a registration link. Reuse the theme classes where possible.
+> Read the episode teaser. Propose a field trip card with the same heading style, a date, a venue and a registration link. Reuse the theme classes where possible.
 
 The bundled MCP server exposes `list_components`, `read_component` and `propose_component`. Open **Proposals** to review the result as a draft. The server cannot install it.
 

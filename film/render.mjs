@@ -54,7 +54,7 @@ const bundle = await build({
   bundle: true,
   write: false,
   define: { 'process.env.NODE_ENV': '"production"' },
-  loader: { '.svg': 'dataurl' },
+  loader: { '.svg': 'text', '.jpg': 'dataurl', '.css': 'text' },
 })
 const browser = await chromium.launch({
   channel: 'chrome',

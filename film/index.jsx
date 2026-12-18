@@ -2,12 +2,25 @@ import React, { useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Player } from '@remotion/player'
 import { AbsoluteFill, useCurrentFrame } from 'remotion'
-import cover from '../sample/theme/components/episode-teaser/cover.svg'
+import sheet from './summit/global.css'
+import dawn from './summit/dawn.jpg'
+import stars from './summit/stars.jpg'
+import braies from './summit/braies.jpg'
+import waveText from './summit/wave.svg'
+import playText from './summit/play.svg'
+const wave = 'data:image/svg+xml,' + encodeURIComponent(waveText),
+  play = 'data:image/svg+xml,' + encodeURIComponent(playText)
+const styles = sheet
+  .replaceAll('dawn.jpg', dawn)
+  .replaceAll('stars.jpg', stars)
+  .replaceAll('braies.jpg', braies)
+  .replaceAll('wave.svg', wave)
+  .replaceAll('play.svg', play)
 import { clicks, fps, seconds } from './timing.mjs'
 
 const blue = '#1547db',
   ink = '#14203c',
-  mint = '#83f4dc'
+  mint = '#ffe0ab'
 const smooth = (x) => x * x * (3 - 2 * x)
 const ease = (t, a, b) => smooth(Math.min(1, Math.max(0, (t - a) / (b - a))))
 const pos = (left, top, width, height) => ({
@@ -26,8 +39,12 @@ function track(t, points) {
   return a.slice(1).map((x, j) => mix(x, b[j + 1], ease(t, a[0], b[0])))
 }
 const css = `
+.narrow .episode-teaser::after{width:34px;height:34px;background-size:14px}.narrow .alpine-trip{background-size:cover}.unformatted {font:17px 'Segoe UI';color:#183b36;padding:12px 24px;border-left:3px solid #a8bdb5}
+.unformatted h2{font:normal 37px Georgia;letter-spacing:-1px;margin:9px 0}
+.unformatted p{margin:10px 0}.unformatted a{margin-left:24px;color:#145e60;text-decoration:underline}.episode-teaser,.episode-teaser.night{margin:0}
+
 *{box-sizing:border-box}
-.film{font:20px 'Segoe UI',Arial;color:#fff;background:radial-gradient(ellipse at 68% 60%,#203f89 0%,#111f46 46%,#090e20 92%)}
+.film{font:20px 'Segoe UI',Arial;color:#fff;background:radial-gradient(ellipse at 68% 60%,#174b47 0%,#102c2d 46%,#06191d 92%)}
 .ui{position:absolute;background:#f3f6fb;color:#17243d;width:1440px;height:850px;overflow:hidden;border-radius:20px;box-shadow:0 28px 85px #01071d99,0 0 0 1px #ffffff59;transform-origin:0 0;font-size:18px}
 .panel,.aside{background:white;border:1px solid #dbe1ed;border-radius:16px;box-shadow:0 4px 12px #14203c08}
 .aside{border-radius:0}
@@ -197,7 +214,7 @@ function Brief({ t }) {
           ☐　Include additional component CSS from this source
         </div>
         <Field x={34} y={180} w={922} label="Component name (optional)">
-          Workshop
+          Field trip
         </Field>
         <div style={pos(34, 287, 922)}>
           <div className="label">
@@ -218,7 +235,7 @@ function Brief({ t }) {
               t={t}
               start={3.95}
               end={6.55}
-              txt="An event card with a date, venue and registration link."
+              txt="A field trip event with a date, venue and booking link."
             />
           </div>
         </div>
@@ -248,36 +265,34 @@ function Brief({ t }) {
     </>
   )
 }
-function Workshop({ styled = 1, title = 'Winter school', mobile = false }) {
+function Trip({ styled = 1, title = 'Lake Braies by boat' }) {
+  const content = (
+    <div className="field-trip__body">
+      <small className="field-trip__date">18 July 2027</small>
+      <h2 className="field-trip__title">{title}</h2>
+      <p className="field-trip__description">A guided morning on the water.</p>
+      <small className="field-trip__location">
+        South Tyrol, Italy · 3 hours
+      </small>
+      <a>Reserve a seat</a>
+    </div>
+  )
   return (
-    <div
-      style={{
-        background: 'rgba(235,240,255,' + styled + ')',
-        borderRadius: 15,
-        padding: mobile
-          ? '12px 18px'
-          : mix(7, 21, styled) + 'px ' + mix(5, 28, styled) + 'px',
-        fontSize: mobile ? 16 : 18,
-        color: '#17243d',
-        lineHeight: 1.37,
-      }}
-    >
-      <div style={{ fontSize: mobile ? 14 : 16 }}>September 24, 2027</div>
-      <div
+    <div style={{ position: 'relative', height: 205 }}>
+      {styled < 1 && (
+        <div className="unformatted" style={{ opacity: 1 - styled }}>
+          {content}
+        </div>
+      )}
+      <article
+        className="alpine-trip"
         style={{
-          fontSize: mobile ? 23 : 29,
-          color: '#4741c1',
-          fontWeight: 700,
-          margin: '4px 0 12px',
+          ...pos(0, 0, '100%'),
+          clipPath: 'inset(0 ' + (1 - styled) * 100 + '% 0 0 round 14px)',
         }}
       >
-        {title}
-      </div>
-      <div>Explore the details and discover what comes next.</div>
-      <div style={{ marginTop: 12 }}>
-        Main hall{' '}
-        <span style={{ color: blue, marginLeft: 20 * styled }}>Register</span>
-      </div>
+        {content}
+      </article>
     </div>
   )
 }
@@ -305,7 +320,7 @@ function Library() {
         </Field>
         {[
           ['Component', 'Provider', 'Inputs', 'Operations'],
-          ['Workshop', 'Draft', '6', 'Edit'],
+          ['Field trip', 'Draft', '6', 'Edit'],
           ['alert', 'Summit', '1', 'Open as draft'],
           ['episode-teaser', 'Summit', '3', 'Open as draft'],
         ].map((row, i) => (
@@ -338,13 +353,13 @@ function Editor({ t }) {
     t < 8.72 ? (
       'Design workshop'
     ) : t < 9.7 ? (
-      <Type t={t} start={8.72} end={9.65} txt="Winter school" />
+      <Type t={t} start={8.72} end={9.65} txt="Lake Braies by boat" />
     ) : (
-      'Winter school'
+      'Lake Braies by boat'
     )
   return (
     <>
-      <Head name="Workshop">
+      <Head name="Field trip">
         <Btn x={725} y={35} w={168}>
           Try on page
         </Btn>
@@ -369,13 +384,13 @@ function Editor({ t }) {
         </Field>
         <div
           style={{
-            ...pos(26, 112, 940, 263),
-            border: '13px solid #edf1f8',
+            ...pos(26, 112, 940, 265),
+            border: '12px solid #edf1f8',
             borderRadius: 15,
-            padding: 24,
+            padding: 18,
           }}
         >
-          <Workshop styled={styled} title={title} />
+          <Trip styled={styled} title={title} />
         </div>
         {design ? (
           <>
@@ -387,7 +402,7 @@ function Editor({ t }) {
               active={t < 12.85}
             >
               {t < 12.85 ? (
-                <Type t={t} start={10.85} end={12.08} txt="workshop-style" />
+                <Type t={t} start={10.85} end={12.08} txt="alpine-trip" />
               ) : (
                 <span className="tiny">
                   Find a class from the selected theme
@@ -422,16 +437,16 @@ function Editor({ t }) {
         ) : (
           <>
             <Field x={30} y={406} w={446} label="Date">
-              September 24, 2027
+              18 July 2027
             </Field>
             <Field x={495} y={406} w={464} label="Title *" active={t >= 8.7}>
               {title}
             </Field>
             <Field x={30} y={518} w={446} label="Description">
-              Explore the details and discover what comes next.
+              A guided morning on the water.
             </Field>
             <Field x={495} y={518} w={464} label="Location">
-              Main hall
+              South Tyrol, Italy · 3 hours
             </Field>
           </>
         )}
@@ -439,7 +454,7 @@ function Editor({ t }) {
       <div className="aside" style={pos(1130, 0, 310, 850)}>
         <b style={pos(22, 30)}>Component settings</b>
         <Field x={22} y={90} w={263} label="Machine name">
-          workshop
+          field-trip
         </Field>
         <Field x={22} y={194} w={263} label="Preview theme" select>
           Summit
@@ -462,39 +477,28 @@ function Editor({ t }) {
     </>
   )
 }
-function Episode({ second, mobile = false }) {
+function Episode({ second }) {
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: mobile ? 14 : 30,
-        background: '#faf8f0',
-        border: '1px solid #dfdbcd',
-        borderRadius: 16,
-        padding: mobile ? 12 : 16,
-        color: '#10383c',
-        height: mobile ? 120 : 153,
-      }}
-    >
-      <img src={cover} style={{ width: mobile ? 89 : 120, borderRadius: 11 }} />
-      <div>
-        <div style={{ fontSize: mobile ? 13 : 16 }}>Field Notes　·　24:08</div>
-        <div
-          style={{
-            font: 'bold ' + (mobile ? 20 : 29) + 'px Georgia',
-            marginTop: 7,
-          }}
-        >
-          {second ? 'A forest after rain' : 'Glacier at dawn'}
+    <article className={'episode-teaser' + (second ? ' night' : '')}>
+      <div className="episode-teaser__copy">
+        <div className="episode-teaser__details">
+          {second ? 'Episode 09' : 'Episode 08'}
+          <span>·</span>
+          {second ? '36 min' : '24 min'}
         </div>
+        <a className="episode-teaser__title">
+          {second ? 'Beneath the Milky Way' : 'First light in the Dolomites'}
+        </a>
       </div>
-    </div>
+    </article>
   )
 }
 function Stack({ p, ghost = 1, mobile = false, indicator = false }) {
   return (
-    <div style={{ background: 'white', borderRadius: 14 }}>
+    <div
+      className={mobile ? 'narrow' : ''}
+      style={{ background: 'white', borderRadius: 14 }}
+    >
       <Episode mobile={mobile} />
       <div style={{ position: 'relative', height: 14 }}>
         {indicator && (
@@ -508,14 +512,14 @@ function Stack({ p, ghost = 1, mobile = false, indicator = false }) {
           />
         )}
       </div>
-      <div style={{ height: p * (mobile ? 190 : 198), overflow: 'hidden' }}>
+      <div style={{ height: p * 219, overflow: 'hidden' }}>
         <div
           style={{
             opacity: p * ghost,
             transform: 'translateY(' + (-18 + 18 * p) + 'px)',
           }}
         >
-          <Workshop mobile={mobile} />
+          <Trip mobile={mobile} />
         </div>
       </div>
       <Episode second mobile={mobile} />
@@ -556,7 +560,7 @@ function Popup({ t, exporting }) {
             <div
               style={{ ...pos(36, 208), color: blue, font: '20px Consolas' }}
             >
-              components/workshop/
+              components/field-trip/
             </div>
             <div
               style={{ ...pos(36, 258, 603), fontSize: 19, lineHeight: 1.45 }}
@@ -717,7 +721,7 @@ function Pages({ t, x, y }) {
         >
           Find components
         </div>
-        {['Workshop', 'alert', 'episode-teaser'].map((n, i) => (
+        {['Field trip', 'alert', 'episode-teaser'].map((n, i) => (
           <div
             key={n}
             style={{
@@ -742,7 +746,7 @@ function Pages({ t, x, y }) {
         {t >= 24.15 && (
           <>
             <b style={pos(22, 556)}>On this page</b>
-            <b style={{ ...pos(22, 612), fontSize: 17 }}>Workshop</b>
+            <b style={{ ...pos(22, 612), fontSize: 17 }}>Field trip</b>
             <div style={{ ...pos(22, 653), color: blue, fontSize: 16 }}>
               Earlier　 Later　 Remove
             </div>
@@ -764,7 +768,7 @@ function Pages({ t, x, y }) {
             fontWeight: 600,
           }}
         >
-          ⠿　 Workshop
+          ⠿　 Field trip
         </div>
       )}
       {t < 19.55 && <Popup t={t} />}
@@ -796,8 +800,8 @@ const moves = [
   [19.8, 558, 586],
   [21.49, 1263, 282],
   [21.8, 1263, 282],
-  [22.9, 883, 421],
-  [23.9, 594, 450],
+  [22.9, 883, 409],
+  [23.9, 594, 425],
   [24.38, 594, 450],
   [25.35, 948, 539],
   [26.04, 948, 539],
@@ -871,21 +875,23 @@ const shots = [
   [10.17, 1.12, 692, 396],
   [10.7, 1.15, 720, 370],
   [13.2, 1.15, 720, 370],
-  [14.92, 1.14, 700, 373],
+  [13.85, 1.72, 601, 407],
+  [14.53, 1.72, 601, 407],
+  [15.25, 1.14, 700, 373],
   [15.52, 1.14, 700, 373],
   [16.25, 1.36, 720, 425],
   [19.6, 1.36, 720, 425],
   [20.44, 1, 720, 425],
   [22.4, 1, 720, 425],
-  [24.08, 1.19, 692, 454],
-  [25.2, 1.25, 690, 502],
-  [26.12, 1.25, 690, 502],
-  [27.26, 1.21, 709, 477],
-  [31.25, 1.21, 709, 477],
+  [24.08, 1.22, 680, 460],
+  [25.2, 1.62, 598, 541],
+  [26.12, 1.62, 598, 541],
+  [27.26, 1.37, 595, 499],
+  [31.25, 1.37, 595, 499],
   [32.2, 1.13, 696, 435],
   [33.45, 1.13, 696, 435],
-  [34.6, 1.47, 600, 520],
-  [35.66, 1.47, 600, 520],
+  [34.6, 1.56, 600, 533],
+  [35.66, 1.56, 600, 533],
   [36.65, 1, 720, 425],
   [36.95, 1, 720, 425],
   [38, 1.14, 720, 373],
@@ -896,12 +902,12 @@ const shots = [
 ]
 const chapters = [
   [3.5, 'Draft', 'Start with a brief in your Drupal theme.'],
-  [7.67, 'Draft', 'Give the workshop a title.'],
-  [10.25, 'Theme', 'Reuse a class from the project.'],
-  [13.52, 'Theme', 'The theme supplies the styles.'],
+  [7.67, 'Draft', 'Give the field trip a title.'],
+  [10.25, 'Theme', 'Apply the theme’s alpine-trip class.'],
+  [13.52, 'Theme', 'Summit supplies the photo and fonts.'],
   [15.5, 'Page preview', 'Find the page on your development site.'],
   [19.55, 'Page preview', 'Here’s our local copy of Field Notes.'],
-  [21.7, 'Placement', 'Drop the workshop between two episodes.'],
+  [21.7, 'Placement', 'Drop the trip between episodes.'],
   [24.74, 'Placement', 'Check the spacing around the card.'],
   [27.6, 'Compare', 'Check the original.'],
   [30.1, 'Compare', 'Bring the draft back.'],
@@ -936,8 +942,8 @@ function Studio({ t }) {
       </div>
       <div
         style={{
-          ...pos(453, 58, 1300),
-          fontSize: 46,
+          ...pos(443, 58, 1200),
+          fontSize: 43,
           letterSpacing: -1.3,
           fontWeight: 600,
           opacity: a,
@@ -988,7 +994,7 @@ function Studio({ t }) {
                 fontSize: 21,
               }}
             >
-              Created web/themes/custom/summit/components/workshop
+              Created web/themes/custom/summit/components/field-trip
             </div>
           )}
           <Pointer t={t} x={x} y={y} />
@@ -1029,7 +1035,7 @@ function Bookend({ t, end }) {
     >
       <div
         style={{
-          ...pos(146, 180),
+          ...pos(142, 184),
           display: 'flex',
           gap: 22,
           alignItems: 'center',
@@ -1043,39 +1049,39 @@ function Bookend({ t, end }) {
       </div>
       <div
         style={{
-          ...pos(140, 362, 870),
-          fontSize: 95,
+          ...pos(136, 364, 855),
+          fontSize: 92,
           lineHeight: 1.09,
           fontWeight: 700,
           letterSpacing: -4,
           opacity: rise,
         }}
       >
-        {end ? 'New component.' : 'Will this card'}
+        {end ? 'New component.' : 'A new card.'}
         <br />
         <span style={{ color: mint }}>
-          {end ? 'Original intact.' : 'fit the page?'}
+          {end ? 'Original intact.' : 'A real page.'}
         </span>
       </div>
       <div
         style={{
-          ...pos(145, 690, 800),
+          ...pos(143, 682, 780),
           whiteSpace: 'pre-line',
           lineHeight: 1.44,
-          fontSize: 36,
-          color: '#c5d6ff',
+          fontSize: 34,
+          color: '#f5f8ee',
           opacity: ease(a, 0.58, 1.21),
         }}
       >
         {end
           ? 'Drupal component studio for Windows'
-          : 'Try a Drupal component in context' +
+          : 'Preview a Drupal component in context' +
             String.fromCharCode(10) +
             'before you export it.'}
       </div>
       <div
         style={{
-          ...pos(1040, 268, 710),
+          ...pos(949, 255, 861),
           transform:
             'perspective(2200px) rotateY(-9deg) rotateZ(' +
             (end ? 3 : -3) +
@@ -1088,7 +1094,7 @@ function Bookend({ t, end }) {
         <div
           style={{
             padding: 20,
-            background: '#ffffff26',
+            background: '#fffcf5',
             borderRadius: 35,
             border: '1px solid #ffffff6b',
             boxShadow: '0 50px 110px #02062388',
@@ -1102,7 +1108,7 @@ function Bookend({ t, end }) {
         {!end && (
           <div
             style={{
-              ...pos(20, 187, 670),
+              ...pos(20, 166, 670),
               transform:
                 'translate(' +
                 (1 - ease(a, 0.65, 1.92)) * 280 +
@@ -1116,7 +1122,7 @@ function Bookend({ t, end }) {
               borderRadius: 16,
             }}
           >
-            <Workshop />
+            <Trip />
           </div>
         )}
       </div>
@@ -1131,6 +1137,7 @@ function Film() {
   }, [frame])
   return (
     <AbsoluteFill className="film">
+      <style>{styles}</style>
       <style>{css}</style>
       <AbsoluteFill
         style={{
@@ -1140,6 +1147,20 @@ function Film() {
           maskImage: 'linear-gradient(115deg,transparent 8%,black 100%)',
         }}
       />
+      {(t < 3.56 || t > 41.86) && (
+        <AbsoluteFill
+          style={{
+            backgroundImage:
+              'linear-gradient(90deg,rgba(4,23,27,.93),rgba(4,23,27,.63) 43%,rgba(5,24,26,.14)),url(' +
+              (t < 4 ? dawn : stars) +
+              ')',
+            backgroundSize: 'cover',
+            backgroundPosition: 'center 54%',
+            transform: 'scale(' + (1.08 - (t < 4 ? t : t - 42) * 0.018) + ')',
+            opacity: t < 4 ? 1 - ease(t, 3.1, 3.56) : ease(t, 41.86, 42.28),
+          }}
+        />
+      )}
       {t < 3.56 && <Bookend t={t} />}
       {t > 3.45 && t < 42.1 && <Studio t={t} />}
       {t > 41.86 && <Bookend t={t} end />}

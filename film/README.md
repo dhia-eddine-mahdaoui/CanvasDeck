@@ -4,11 +4,25 @@ This 45-second Remotion composition recreates the desktop UI in React. The flow 
 
 | Time | Action |
 | --- | --- |
-| 0:00 | See the workshop announcement in context. |
+| 0:00 | See the Lake Braies booking card in context. |
 | 0:04 | Start an event card from a brief, edit its title and reuse a project class. |
 | 0:15 | Find Field Notes on a development site. |
-| 0:20 | Drag the workshop between episodes. Switch between the original and draft, then try a 390 px viewport. |
+| 0:20 | Drag the field trip between episodes. Switch between the original and draft, then try a 390 px viewport. |
 | 0:37 | Return to the component and export a new folder. |
+
+## Try the Alpine edition
+
+Open the [Summit folder](summit) as a trusted local project in CanvasDeck. In **Components**, open **Field trip** as a draft. Choose **Try on page → Load page**, select [field-notes.html](summit/field-notes.html) and load the snapshot. Drag the draft between the two episodes. No running Drupal site or provider account is required.
+
+The [theme stylesheet](summit/global.css) supplies the photography and typography in both the desktop sample and the film. The [field-trip component](summit/components/field-trip) includes editable examples. The episode markup adapts a Drupal-rendered Field Notes page for this demo. The waveform and play icons are decorative, and the reservation link is a placeholder.
+
+### Photography
+
+The sample uses these photographs from [Unsplash](https://unsplash.com/license).
+
+- [Lakeside boathouse](https://images.unsplash.com/photo-1470770841072-f978cf4d019e) for the first episode and opening sequence
+- [View from the rowboat](https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1) for the field trip
+- [Night sky over the mountains](https://images.unsplash.com/photo-1519681393784-d120267933ba) for the second episode and closing sequence
 
 ## Render
 
