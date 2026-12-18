@@ -245,6 +245,46 @@ async function run(reopen) {
     await page.locator('#states iframe').first().waitFor()
     await click('statesBack')
     await preview.getByText('Welcome').waitFor()
+    await click('applySource')
+    await page.locator('#apConfirm').waitFor()
+    assert.match(await page.innerText('#modal'), /No changes/)
+    await click('cancel')
+    const alertDir = 'web/themes/custom/summit/components/alert'
+    const before = {
+      yaml: readFileSync(join(component, 'alert.component.yml'), 'utf8'),
+      twig: readFileSync(join(component, 'alert.twig'), 'utf8'),
+      css: readFileSync(join(component, 'alert.css'), 'utf8'),
+    }
+    const applied = await rpc('apply_local', {
+      root,
+      dir: alertDir,
+      slug: 'alert',
+      ...before,
+      twig: '<strong class="alert">{{ message }}</strong>',
+      expected: before,
+    })
+    assert.equal(
+      readFileSync(join(component, 'alert.twig'), 'utf8'),
+      '<strong class="alert">{{ message }}</strong>',
+    )
+    assert.equal(
+      readFileSync(join(applied.backup, 'alert.twig'), 'utf8'),
+      before.twig,
+    )
+    await assert.rejects(
+      rpc('apply_local', { root, dir: alertDir, slug: 'alert', ...before, expected: before }),
+      /changed on disk/,
+    )
+    await assert.rejects(
+      rpc('apply_local', { root, dir: '../outside', slug: 'alert', ...before, expected: before }),
+      /./,
+    )
+    const changes = await rpc('schema_changes', {
+      before: before.yaml,
+      after: before.yaml.replace(/    message:[\s\S]*/, '    note:\n      title: Note\n      type: string\n'),
+    })
+    assert(changes.breaking.some((x) => x.kind === 'prop-removed'))
+    assert.match(await rpc('fingerprint', { root }), /^\d+-/)
     await click('back')
     for (const [mode, text, expected] of [
       ['HTML', '<h2>Summit news</h2><script>alert(1)</script>', 'Summit news'],

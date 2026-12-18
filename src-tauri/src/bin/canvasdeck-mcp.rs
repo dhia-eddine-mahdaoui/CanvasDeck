@@ -1,11 +1,11 @@
 #[allow(dead_code)]
 #[path = "../project.rs"]
 mod project;
+#[path = "../readiness.rs"]
+mod readiness;
 #[allow(dead_code)]
 #[path = "../remote.rs"]
 mod remote;
-#[path = "../readiness.rs"]
-mod readiness;
 
 use serde_json::{json, Value};
 use std::{
@@ -79,7 +79,18 @@ fn validate(args: &Value) -> Result<&str, &'static str> {
     Ok(slug)
 }
 
-fn save(target: &Target, args: &Value) -> Result<Value, &'static str> {
+/// The scanned component a proposal with this slug would replace, if any.
+fn existing<'a>(scan: &'a Value, slug: &str) -> Option<&'a Value> {
+    let alt = slug.replace('-', "_");
+    scan["themes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|t| t["components"].as_array().into_iter().flatten())
+        .find(|c| c["name"] == slug || c["name"] == alt.as_str())
+}
+
+fn save(target: &Target, args: &Value, scan: &Value) -> Result<Value, &'static str> {
     let slug = validate(args)?;
     let denied = "Cannot use proposal inbox";
     let dir = project::inbox_dir(&target.root, &target.host).map_err(|_| denied)?;
@@ -128,16 +139,41 @@ fn save(target: &Target, args: &Value) -> Result<Value, &'static str> {
         args["twig"].as_str().unwrap_or(""),
         args["css"].as_str().unwrap_or(""),
     );
-    Ok(
-        json!({"saved":file,"review":"Open the project in CanvasDeck and choose Proposals.","readiness":readiness}),
-    )
+    let mut result = json!({"saved":file,"review":"Open the project in CanvasDeck and choose Proposals.","readiness":readiness});
+    if let Some(old) = existing(scan, slug) {
+        let changes = readiness::schema_changes(
+            old["yaml"].as_str().unwrap_or(""),
+            args["yaml"].as_str().unwrap_or(""),
+        );
+        result["replaces"] = old["path"].clone();
+        result["schema_changes"] = changes;
+    }
+    Ok(result)
+}
+
+/// A plain-language note about breaking prop changes in a proposal result.
+fn breaking_note(result: &Value) -> Option<String> {
+    let items = result["schema_changes"]["breaking"].as_array()?;
+    if items.is_empty() {
+        return None;
+    }
+    let mut note = format!(
+        "Warning: this proposal replaces the existing component at {} and makes {} breaking change(s) for pages that already use it:",
+        result["replaces"].as_str().unwrap_or("?"),
+        items.len()
+    );
+    for i in items {
+        note += &format!("\n- {}", i["message"].as_str().unwrap_or(""));
+    }
+    note += "\nKeep existing prop names, types and allowed values unless the change is intended.";
+    Some(note)
 }
 
 fn call(target: &mut Target, name: &str, args: &Value) -> Result<Value, &'static str> {
     // Revalidate the root and use only scanner-provided content, never an input path.
     let scan = target.scan()?;
     if name == "propose_component" {
-        return save(target, args);
+        return save(target, args, &scan);
     }
     if name == "check_component" {
         let filter = match &args["name"] {
@@ -199,11 +235,20 @@ fn dispatch(target: &mut Target, req: &Value) -> Result<Value, (i32, &'static st
                 ) => n,
                 _ => return Err((-32602, "Unknown tool")),
             };
-            let (error, text) = match call(target, name, &params["arguments"]) {
-                Ok(v) => (false, v.to_string()),
-                Err(e) => (true, e.to_owned()),
+            let (error, mut content) = match call(target, name, &params["arguments"]) {
+                Ok(v) => (false, vec![json!({"type":"text","text":v.to_string()})]),
+                Err(e) => (true, vec![json!({"type":"text","text":e})]),
             };
-            Ok(json!({"isError":error,"content":[{"type":"text","text":text}]}))
+            if !error && name == "propose_component" {
+                if let Some(note) = serde_json::from_str(content[0]["text"].as_str().unwrap_or(""))
+                    .ok()
+                    .as_ref()
+                    .and_then(breaking_note)
+                {
+                    content.insert(0, json!({"type":"text","text":note}));
+                }
+            }
+            Ok(json!({"isError":error,"content":content}))
         }
         _ => Err((-32601, "Method not found")),
     }
@@ -262,6 +307,19 @@ fn main() -> io::Result<()> {
         stdout.flush()?;
     }
     Ok(())
+}
+
+#[test]
+fn proposal_reports_breaking_changes() {
+    let scan = json!({"themes":[{"id":"t","components":[{"name":"hero_banner","path":"components/hero_banner","yaml":"props:\n  properties:\n    a: {type: string, title: A}\n"}]}]});
+    let old = existing(&scan, "hero-banner").unwrap();
+    assert_eq!(old["path"], "components/hero_banner");
+    assert!(existing(&scan, "card").is_none());
+    let result = json!({"replaces":"components/hero_banner","schema_changes":readiness::schema_changes(old["yaml"].as_str().unwrap(), "props: {}")});
+    let note = breaking_note(&result).unwrap();
+    assert!(note.contains("1 breaking change"));
+    assert!(note.contains("lose the value of `a`"));
+    assert!(breaking_note(&json!({"readiness":{}})).is_none());
 }
 
 #[test]

@@ -1,6 +1,10 @@
+import { scenes, total } from './scenes.mjs'
 export const fps = 30,
-  seconds = 62.5
-export const clicks = [
-  4.92, 5.87, 9.34, 12.46, 16.93, 21.29, 24.42, 27.35, 29.4, 32.55, 34.35,
-  36.25, 41.65, 42.6, 47.34, 49.94, 51.12, 52.26, 56.69, 59.57, 60.54,
-]
+  seconds = total
+// Interaction sounds in the score follow the pointer clicks.
+export const clicks = scenes.flatMap((s) =>
+  (s.ptr || []).filter((p) => p[2]).map((p) => +(s.start + p[0]).toFixed(3)),
+)
+export const chapters = scenes
+  .filter((s) => s.kind === 'chapter' || s.kind === 'title' || s.kind === 'end')
+  .map((s) => s.start)

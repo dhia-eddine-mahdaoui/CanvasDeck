@@ -1,0 +1,20 @@
+name: Booking bar
+status: stable
+group: Travel
+props:
+  type: object
+  required: [label, url]
+  properties:
+    label:
+      title: Button label
+      type: string
+      examples: ['Book a seat']
+    url:
+      title: Booking URL
+      type: string
+      format: uri
+      examples: ['https://example.org/book']
+    seats_left:
+      title: Seats left
+      type: integer
+      examples: [6]

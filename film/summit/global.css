@@ -62,7 +62,8 @@
 .alpine-trip::after {
   content: '';
   position: absolute;
-  inset: 14px 0 14px 53%;
+  inset-block: 14px;
+  inset-inline: 53% 0;
   background: center 60% / cover url('braies.jpg');
 }
 .alpine-trip > div {

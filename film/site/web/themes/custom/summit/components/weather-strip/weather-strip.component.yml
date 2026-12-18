@@ -1,0 +1,24 @@
+name: Weather strip
+status: stable
+group: Travel
+props:
+  type: object
+  required: [conditions]
+  properties:
+    conditions:
+      title: Conditions
+      type: string
+      enum: [clear, cloud, snow]
+      meta:enum:
+        clear: Clear
+        cloud: Cloud
+        snow: Snow
+      examples: [clear]
+    temperature:
+      title: Temperature (°C)
+      type: integer
+      examples: [14]
+    wind:
+      title: Wind
+      type: string
+      examples: ['NW 12 km/h']

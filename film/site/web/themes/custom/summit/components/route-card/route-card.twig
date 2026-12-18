@@ -1,0 +1,7 @@
+{% if title %}
+<article {{ attributes.addClass('route-card') }}>
+  <p class="route-card__meta"><span>{{ difficulty|escape }}</span>{% if guided %}<span>Guided</span>{% endif %}<span>{{ distance_km|escape }} km</span></p>
+  <h3 class="route-card__title">{{ title|escape }}</h3>
+  {% if subtitle %}<p class="route-card__note">{{ subtitle|escape }}</p>{% endif %}
+</article>
+{% endif %}

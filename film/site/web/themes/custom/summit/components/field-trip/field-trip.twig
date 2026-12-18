@@ -1,0 +1,9 @@
+<article {{ attributes.addClass('alpine-trip') }}>
+  <div>
+    <small>{{ date|escape }}</small>
+    <h2>{{ title|escape }}</h2>
+    <small>{{ location|escape }}</small>
+    <a href="{{ link_url|escape }}">{{ link_label|escape }}</a>
+    <span class="trip-credit">{% include 'summit:photo-credit' with { credit: 'Photograph: Unsplash' } %}</span>
+  </div>
+</article>

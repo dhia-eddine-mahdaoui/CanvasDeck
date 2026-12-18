@@ -139,16 +139,42 @@ function badge(status) {
   return `<span class="rd-badge rd-${esc(status)}"><span class="rd-dot" aria-hidden="true"></span>${esc(STATUS[status]?.badge || status)}</span>`
 }
 
-function issueRow(c, issue, i) {
+const issueKey = (c, issue) => `${componentKey(c)}|${issue.rule}|${issue.prop ?? ''}`
+
+/** Issues that appeared or disappeared between two readiness reports. */
+export function compareReports(previous, current) {
+  const index = (report) => {
+    const map = new Map()
+    for (const component of report?.components || [])
+      for (const issue of component.issues || []) {
+        const key = issueKey(component, issue)
+        if (!map.has(key)) map.set(key, { component, issue })
+      }
+    return map
+  }
+  if (!previous) return { added: [], fixed: [] }
+  const before = index(previous)
+  const after = index(current)
+  return {
+    added: [...after].filter(([k]) => !before.has(k)).map(([, v]) => v),
+    fixed: [...before].filter(([k]) => !after.has(k)).map(([, v]) => v),
+  }
+}
+
+const msgHtml = (issue) =>
+  `${issue.prop ? `<code class="rd-prop">${esc(issue.prop)}</code>` : ''}${esc(issue.message).replace(/`([^`]+)`/g, '<code>$1</code>')}`
+
+function issueRow(c, issue, i, fresh) {
   const sev = issue.severity === 'blocker' ? 'blocker' : 'warning'
-  return `<li class="rd-issue">
+  const isNew = fresh?.has(issueKey(c, issue))
+  return `<li class="rd-issue${isNew ? ' rd-issue-new' : ''}">
     <span class="rd-sev rd-sev-${sev}"><span class="rd-dot" aria-hidden="true"></span>${SEVERITY[sev]}</span>
-    <span class="rd-msg">${issue.prop ? `<code class="rd-prop">${esc(issue.prop)}</code>` : ''}${esc(issue.message).replace(/`([^`]+)`/g, '<code>$1</code>')}<span class="rd-rule">${esc(issue.rule)}</span></span>
+    <span class="rd-msg">${isNew ? '<span class="rd-new">New</span>' : ''}${msgHtml(issue)}<span class="rd-rule">${esc(issue.rule)}</span></span>
     ${issue.fix ? `<button type="button" class="rd-btn rd-fix" data-action="fix" data-component="${esc(componentKey(c))}" data-issue="${i}">Fix</button>` : '<span class="rd-nofix">Manual</span>'}
   </li>`
 }
 
-function componentRow(c) {
+function componentRow(c, fresh) {
   const key = esc(componentKey(c))
   const fixable = (c.issues || []).filter((x) => x.fix).length
   return `<article class="rd-row" data-row data-status="${esc(c.status)}" data-search="${searchText(c)}">
@@ -161,7 +187,7 @@ function componentRow(c) {
         <button type="button" class="rd-btn" data-action="states" data-component="${key}">States</button>
       </div>
     </header>
-    ${(c.issues || []).length ? `<ul class="rd-issues">${c.issues.map((x, i) => issueRow(c, x, i)).join('')}</ul>` : ''}
+    ${(c.issues || []).length ? `<ul class="rd-issues">${c.issues.map((x, i) => issueRow(c, x, i, fresh)).join('')}</ul>` : ''}
   </article>`
 }
 
@@ -187,7 +213,7 @@ function group(status, items, body) {
 }
 
 /** HTML for the readiness home screen. */
-export function readinessView(report, { project, checkedAt } = {}) {
+export function readinessView(report, { project, checkedAt, previous, previousAt, watching, canWatch } = {}) {
   const components = report?.components || []
   const by = (s) => components.filter((c) => c.status === s)
   const s = {
@@ -197,17 +223,48 @@ export function readinessView(report, { project, checkedAt } = {}) {
     ready: report?.summary?.ready ?? by('ready').length,
   }
   const time = clock(checkedAt)
+  const delta = previous ? compareReports(previous, report) : null
+  const fresh = delta ? new Set(delta.added.map((x) => issueKey(x.component, x.issue))) : null
+  const since = previousAt ? clock(previousAt) : ''
+  const deltaLine = delta
+    ? `<p class="rd-delta">${
+        delta.added.length || delta.fixed.length
+          ? `${since ? `Since ${esc(since)}: ` : 'Since last check: '}${
+              delta.added.length ? `<span class="rd-delta-new">${delta.added.length} new</span>` : '0 new'
+            }, ${delta.fixed.length ? `<span class="rd-delta-fixed">${delta.fixed.length} fixed</span>` : '0 fixed'}`
+          : `No changes since ${since ? esc(since) : 'last check'}`
+      }</p>`
+    : ''
+  const fixedGroup = delta?.fixed.length
+    ? `<details class="rd-fixed">
+        <summary>Fixed since last check <span class="rd-count">${delta.fixed.length}</span></summary>
+        <ul class="rd-fixedlist">${delta.fixed
+          .map(
+            ({ component, issue }) => `<li class="rd-fixed-item">
+              <span class="rd-dot rd-ready-dot" aria-hidden="true"></span>
+              <strong class="rd-name">${esc(component.name)}</strong>
+              <span class="rd-msg">${msgHtml(issue)}<span class="rd-rule">${esc(issue.rule)}</span></span>
+            </li>`,
+          )
+          .join('')}</ul>
+      </details>`
+    : ''
   const top = `<div class="rd-top">
     <div>
       ${project ? `<div class="rd-project">${esc(typeof project === 'string' ? project : project.name)}</div>` : ''}
       <p class="rd-headline">${esc(headline(s))}</p>
+      ${deltaLine}
       ${time ? `<p class="rd-checked">Checked ${esc(time)}</p>` : ''}
     </div>
-    <button type="button" class="rd-btn" data-action="recheck">Check again</button>
+    <div class="rd-topactions">
+      ${watching ? '<span class="rd-live" role="status"><span class="rd-live-dot" aria-hidden="true"></span>Watching for file changes</span>' : ''}
+      ${canWatch ? `<button type="button" class="rd-btn" data-action="watch" aria-pressed="${watching ? 'true' : 'false'}">${watching ? 'Stop watching' : 'Watch files'}</button>` : ''}
+      <button type="button" class="rd-btn" data-action="recheck">Check again</button>
+    </div>
   </div>`
 
   if (!components.length)
-    return `<div class="rd">${top}<div class="rd-empty">No components found in this project. Open a theme or an SDC folder.</div></div>`
+    return `<div class="rd">${top}${fixedGroup}<div class="rd-empty">No components found in this project. Open a theme or an SDC folder.</div></div>`
 
   const counter = (status, n) =>
     `<button type="button" class="rd-counter rd-${status}" data-action="filter" data-filter="${status}" aria-pressed="false">
@@ -224,9 +281,10 @@ export function readinessView(report, { project, checkedAt } = {}) {
       <input type="search" class="rd-search" data-action="search" placeholder="Filter by name, theme or path" aria-label="Filter components" spellcheck="false" />
     </div>
     ${allReady ? `<div class="rd-allready"><span class="rd-dot" aria-hidden="true"></span>All ${plural(components.length, 'component')} ${components.length === 1 ? 'is' : 'are'} ready for Canvas.</div>` : ''}
-    ${group('hidden', by('hidden'), `<div class="rd-list">${by('hidden').map(componentRow).join('')}</div>`)}
-    ${group('warnings', by('warnings'), `<div class="rd-list">${by('warnings').map(componentRow).join('')}</div>`)}
+    ${group('hidden', by('hidden'), `<div class="rd-list">${by('hidden').map((c) => componentRow(c, fresh)).join('')}</div>`)}
+    ${group('warnings', by('warnings'), `<div class="rd-list">${by('warnings').map((c) => componentRow(c, fresh)).join('')}</div>`)}
     ${group('ready', by('ready'), `<ul class="rd-readylist">${by('ready').map(readyRow).join('')}</ul>`)}
+    ${fixedGroup}
     <div class="rd-nomatch" data-nomatch hidden>No components match this filter.</div>
   </div>`
 }
@@ -273,6 +331,7 @@ export function bindReadiness(root, report, handlers = {}) {
       return apply()
     }
     if (action === 'recheck') return run(button, handlers.onRecheck && (() => handlers.onRecheck()))
+    if (action === 'watch') return run(button, handlers.onWatch && (() => handlers.onWatch()))
     const c = components.get(button.dataset.component)
     if (!c) return
     if (action === 'fix') {

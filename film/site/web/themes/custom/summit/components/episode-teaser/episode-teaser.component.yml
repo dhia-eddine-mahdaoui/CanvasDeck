@@ -1,0 +1,31 @@
+name: Episode teaser
+status: stable
+group: Audio
+props:
+  type: object
+  required:
+    - headline
+    - destination
+  properties:
+    headline:
+      type: string
+      title: Episode headline
+      examples:
+        - The sound of a glacier at dawn
+    destination:
+      type: string
+      title: Episode URL
+      format: uri-reference
+      examples:
+        - /episodes/glacier-at-dawn
+    programme:
+      type: string
+      title: Programme
+      examples:
+        - Field Notes
+    duration:
+      type: string
+      title: Duration
+      examples:
+        - 24:08
+

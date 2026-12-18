@@ -1,0 +1,29 @@
+name: Route card
+status: stable
+group: Travel
+props:
+  type: object
+  required: [difficulty]
+  properties:
+    title:
+      title: Route name
+      type: string
+      examples: ['Seekofel from Lake Braies']
+    difficulty:
+      title: Difficulty
+      type: string
+      enum: [T1, T2, T3, T4]
+      meta:enum:
+        T1: Hiking
+        T2: Mountain hiking
+        T3: Demanding
+        T4: Alpine
+      examples: [T3]
+    guided:
+      title: Guided
+      type: boolean
+      examples: [false]
+    distance_km:
+      title: Distance (km)
+      type: number
+      examples: [11.4]

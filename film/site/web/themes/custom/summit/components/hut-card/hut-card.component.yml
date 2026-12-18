@@ -1,0 +1,21 @@
+name: Hut card
+status: stable
+group: Travel
+props:
+  type: object
+  required: [name, beds]
+  properties:
+    name:
+      title: Hut name
+      type: string
+      examples: ['Rifugio Biella']
+    altitude:
+      type: integer
+      examples: [2327]
+    beds:
+      title: Beds
+      type: integer
+    open:
+      title: Open this season
+      type: boolean
+      examples: [true]

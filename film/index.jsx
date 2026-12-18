@@ -3,14 +3,14 @@ import { createRoot } from 'react-dom/client'
 import { Player } from '@remotion/player'
 import { AbsoluteFill, useCurrentFrame } from 'remotion'
 import { fps, seconds, clicks } from './timing.mjs'
-import { targets as hit } from './out/targets.json'
+import { scenes } from './scenes.mjs'
+import { targets as hit, boxes } from './out/targets.json'
+import cli from './out/cli.json'
 
 const W = 2560,
   H = 1440
 const smooth = (u) => u * u * (3 - 2 * u)
-function progress(t, start, end) {
-  return smooth(Math.max(0, Math.min(1, (t - start) / (end - start))))
-}
+const progress = (t, a, b) => smooth(Math.max(0, Math.min(1, (t - a) / (b - a))))
 function path(t, keys) {
   const i = keys.findIndex((k) => k[0] > t)
   if (i <= 0) return keys[i === 0 ? 0 : keys.length - 1].slice(1)
@@ -19,186 +19,39 @@ function path(t, keys) {
     f = progress(t, a[0], b[0])
   return a.slice(1).map((x, j) => x + (b[j + 1] - x) * f)
 }
-// Source viewport is 1440 × 900 CSS pixels, captured at 2.5x.
-// Each shot gives the time, screenshot and camera (centre X, centre Y, width).
-const scenes = [
-  [
-    0,
-    'placed',
-    603,
-    506,
-    1110,
-    'CanvasDeck and Claude   /   From brief to Drupal component',
-  ],
-  [
-    2.65,
-    'provider',
-    600,
-    328,
-    1100,
-    'Choose Anthropic and enter your Claude model ID.',
-  ],
-  [
-    5.3,
-    'empty',
-    608,
-    501,
-    1100,
-    'Describe the component and name the theme class to reuse.',
-  ],
-  [9.8, 'created', 600, 343, 1150, 'The first draft uses the Summit theme.'],
-  [
-    12.0,
-    'focus',
-    1110,
-    520,
-    680,
-    'Ask Claude for an editable meeting point and a new link label.',
-  ],
-  [
-    17.5,
-    'edited',
-    587,
-    542,
-    1050,
-    'Claude’s revision adds the field to the form and preview.',
-  ],
-  [
-    21.4,
-    'twig',
-    532,
-    578,
-    969,
-    'The new Twig expression reads the meeting point.',
-  ],
-  [
-    24.6,
-    'before',
-    720,
-    392,
-    1440,
-    'Try the revised draft on a local copy of the page.',
-  ],
-  [27.35, 'drag', 720, 392, 1440, 'Drop it between the two episodes.'],
-  [29.4, 'placed', 605, 505, 1150, 'Check the placement against the original.'],
-  [32.55, 'original', 605, 488, 1170, 'Original page'],
-  [34.35, 'placed', 605, 488, 1170, 'With the revised component'],
-  [36.55, 'mobile', 604, 517, 1090, 'Check the same page at 390 pixels.'],
-  [
-    39.25,
-    'library',
-    560,
-    337,
-    1010,
-    'The original has five fields. The revision has six.',
-  ],
-  [41.7, 'edited', 720, 360, 1440, 'Choose the revision to export.'],
-  [
-    42.6,
-    'export',
-    720,
-    457,
-    820,
-    'Export a new folder. Keep the original component intact.',
-  ],
-  [45, 'importer', 720, 450, 1440, 'Already have a Drupal component?'],
-  [
-    47.4,
-    'selected',
-    720,
-    450,
-    1440,
-    'Check its fields before importing a copy.',
-  ],
-  [50, 'album', 605, 560, 1190, 'Change the format and stock status.'],
-  [
-    52.3,
-    'sold',
-    605,
-    560,
-    1190,
-    'The template replaces the price with “Sold out”.',
-  ],
-  [55, 'rail', 605, 550, 1180, 'Enter a delay in minutes.'],
-  [56.8, 'delayed', 605, 550, 1180, 'The departure board updates immediately.'],
-  [58.8, 'exhibit', 605, 562, 1200, 'Change the gallery and admission rule.'],
-  [60.6, 'members', 605, 562, 1200, 'The changes stay in your local draft.'],
-]
-const points = [
-  [0, 944, 516],
-  [2.65, 385, 306],
-  [3.5, 326, 303],
-  [4.78, ...hit.provider_applySettings],
-  [5.3, ...hit.provider_applySettings],
-  [5.83, 178, 448],
-  [6.38, 469, 539],
-  [8.34, 469, 539],
-  [9.14, ...hit.brief_generate],
-  [9.8, ...hit.brief_generate],
-  [10.4, 448, 526],
-  [11, 450, 526],
-  [12.37, ...hit.created_instruction],
-  [13.05, 1404, 570],
-  [15.99, 1404, 570],
-  [16.74, ...hit.request_revise],
-  [17.5, ...hit.request_revise],
-  [18.15, 866, 714],
-  [18.83, 866, 714],
-  [19.64, 343, 456],
-  [20.15, 343, 456],
-  [21.16, ...hit.edited_tabTwig],
-  [21.45, ...hit.edited_tabTwig],
-  [22.14, 480, 735],
-  [22.98, 480, 735],
-  [24.28, ...hit.twig_tryPage],
-  [24.62, ...hit.twig_tryPage],
-  [25.76, 947, 321],
-  [27.06, ...hit.before_item0],
-  [27.5, ...hit.before_item0],
-  [28.36, 879, 352],
-  [29.24, ...hit.drop],
-  [29.6, ...hit.drop],
-  [30.22, 1120, 573],
-  [31.47, 1120, 573],
-  [32.42, ...hit.placed_originalPage],
-  [33.78, 817, 227],
-  [34.23, ...hit.placed_originalPage],
-  [34.85, ...hit.placed_originalPage],
-  [35.92, ...hit.placed_pageWidth],
-  [36.55, ...hit.placed_pageWidth],
-  [37.38, 874, 540],
-  [39.25, 874, 540],
-  [40, 680, 361],
-  [41.5, ...hit.library_edit0],
-  [41.7, ...hit.library_edit0],
-  [42.46, ...hit.edited_export],
-  [42.8, ...hit.edited_export],
-  [43.62, ...hit.export_write],
-  [44.99, ...hit.export_write],
-  [45, 300, 696],
-  [46.1, ...hit.importer_sample2],
-  [47.35, ...hit.importer_sdc],
-  [47.5, ...hit.importer_sdc],
-  [48.25, 1260, 213],
-  [48.72, 1260, 352],
-  [49.92, ...hit.selected_generate],
-  [50.06, ...hit.selected_generate],
-  [51.12, ...hit.album_field2],
-  [52.24, ...hit.album_field5],
-  [52.5, ...hit.album_field5],
-  [53.43, 1030, 548],
-  [54.99, 1030, 548],
-  [55, 628, 726],
-  [56.68, ...hit.rail_field5],
-  [56.95, ...hit.rail_field5],
-  [57.8, 245, 515],
-  [58.79, 245, 515],
-  [58.8, 581, 700],
-  [59.57, ...hit.exhibit_field3],
-  [60.54, ...hit.exhibit_field5],
-  [60.77, ...hit.exhibit_field5],
-  [61.55, 1007, 585],
-]
+const point = (p) => {
+  if (Array.isArray(p)) return p
+  if (!hit[p]) throw Error('Unknown target ' + p)
+  return hit[p]
+}
+// A camera spec is [cx, cy, width] or [targetKey, width].
+const spec = (c) => (typeof c[0] === 'string' ? [...point(c[0]), c[1]] : c)
+const keyframed = (cam) => Array.isArray(cam[0]) && typeof cam[0][0] === 'number' && Array.isArray(cam[0][1])
+function camera(s, lt) {
+  if (!keyframed(s.cam)) return spec(s.cam)
+  return path(lt, s.cam.map(([t, c]) => [t, ...spec(c)]))
+}
+const at = (list, lt, first) => (list || []).filter((x) => lt >= x[0]).reduce((_, x) => x[1], first)
+const captionOf = (s, lt) => (Array.isArray(s.cap) ? at(s.cap, lt, s.cap[0][1]) : s.cap)
+
+// One pointer path across the whole film: it leaves for each target 0.6 s
+// before it arrives and rests between moves.
+const pointer = []
+{
+  let last = [930, 300]
+  for (const s of scenes) {
+    if (s.kind) continue
+    for (const [t, target] of s.ptr || []) {
+      const to = point(target),
+        arrive = s.start + t,
+        leave = Math.max(arrive - 0.6, pointer.at(-1)?.[0] ?? 0)
+      if (leave < arrive) pointer.push([leave, ...last])
+      pointer.push([arrive, ...to])
+      last = to
+    }
+  }
+}
+
 function Pointer({ t }) {
   const elapsed = t - Math.max(-1, ...clicks.filter((v) => v <= t))
   const ripple = progress(elapsed, 0, 0.42)
@@ -243,183 +96,56 @@ function Pointer({ t }) {
     </div>
   )
 }
-function Film() {
-  const frame = useCurrentFrame(),
-    t = frame / fps
-  const [start, name, cx, cy, width, caption] = scenes
-    .filter((s) => t >= s[0])
-    .at(-1)
-  let keys = [[start, cx, cy, width]]
-  if (name === 'placed' && start === 0) keys.push([2.65, 605, 501, 1010])
-  if (name === 'empty') keys.push([8.25, 608, 501, 1100], [9.33, 413, 604, 804])
-  if (start === 9.8) keys.push([11.08, 600, 343, 1150], [12, 1110, 520, 680])
-  if (start === 17.5)
-    keys.push([19.83, 587, 542, 1050], [21.12, 570, 356, 1030])
-  if (name === 'twig')
-    keys.push([23.25, 532, 578, 969], [24.25, 652, 330, 1170])
-  if (name === 'drag') keys.push([28, 720, 392, 1440], [29.4, 605, 505, 1150])
-  if (start === 29.4)
-    keys.push(
-      [30.6, 605, 533, 1060],
-      [31.37, 605, 533, 1060],
-      [32.4, 605, 488, 1170],
-    )
-  if (start === 34.35)
-    keys.push([35.2, 605, 488, 1170], [36.27, 690, 435, 1240])
-  if (name === 'mobile')
-    keys.push([37.38, 604, 515, 1020], [39.25, 604, 515, 1020])
-  if (name === 'sold')
-    keys.push([53.1, 605, 560, 1190], [54.77, 605, 443, 1020])
-  if (name === 'delayed') keys.push([58.55, 605, 427, 1010])
-  if (name === 'members') keys.push([62.25, 605, 449, 1030])
-  const [u, v, w] = path(t, keys),
+
+const still = (id, clipPath) => (
+  <img
+    src={'frames/' + id + '.png'}
+    style={{ position: 'absolute', width: 1440, height: 900, inset: 0, clipPath }}
+  />
+)
+
+function UI({ s, lt, t }) {
+  const [u, v, w] = camera(s, lt),
     scale = W / w
   const x = Math.max(0, Math.min(1440 - w, u - w / 2)),
     y = Math.max(0, Math.min(900 - H / scale, v - H / scale / 2))
-  const [px, py] = path(t, points)
-  const photo = (id, clipPath) => (
-    <img
-      src={'frames/' + id + '.png'}
-      style={{
-        position: 'absolute',
-        width: 1440,
-        height: 900,
-        inset: 0,
-        clipPath,
-      }}
-    />
-  )
-  const typing = name === 'empty' || name === 'focus'
-  const subtitleAlpha = Math.min(
-    progress(t, start, start + 0.14),
-    1 - progress(t, seconds - 0.3, seconds),
-  )
-  useLayoutEffect(() => {
-    window.ready = frame
-  }, [frame])
+  const shot = at(s.swap, lt, s.shot)
+  const [px, py] = path(t, pointer)
+  let wipe = null
+  if (s.wipe && shot === s.shot) {
+    const { to, box, a, b, rows, row, pad } = s.wipe
+    const [bx, by, bw] = boxes[box]
+    const k = Math.max(0, Math.min(1, (lt - a) / (b - a))) * rows
+    wipe = Array.from({ length: rows }, (_, i) => {
+      const f = Math.max(0, Math.min(1, k - i))
+      if (!f) return null
+      const top = by + pad + i * row
+      return (
+        <React.Fragment key={i}>
+          {still(to, `inset(${top}px ${1440 - bx - bw * f}px ${900 - top - row}px ${bx}px)`)}
+          {f < 1 && (
+            <div style={{ position: 'absolute', left: bx + 10 + (bw - 20) * f, top: top + 4, height: row - 8, width: 1, background: '#111' }} />
+          )}
+        </React.Fragment>
+      )
+    })
+  }
   return (
-    <AbsoluteFill
-      style={{ overflow: 'hidden', fontFamily: 'Segoe UI, sans-serif' }}
-    >
+    <AbsoluteFill style={{ background: '#f3f4f6', overflow: 'hidden' }}>
       <div
         style={{
           position: 'absolute',
           transformOrigin: '0 0',
-          transform:
-            'translate(' +
-            -x * scale +
-            'px,' +
-            -y * scale +
-            'px) scale(' +
-            scale +
-            ')',
+          transform: `translate(${-x * scale}px,${-y * scale}px) scale(${scale})`,
         }}
       >
-        {photo(
-          name === 'album' && t >= 51.15
-            ? 'digital'
-            : name === 'exhibit' && t >= 59.6
-              ? 'gallery'
-              : name,
-        )}
-        {typing &&
-          (name === 'empty'
-            ? [[5.91, 8.33, 133, 425, 787, 31]]
-            : [
-                [12.71, 13.84, 1178, 457, 213, 21],
-                [13.84, 15.04, 1178, 478, 236, 21],
-                [15.04, 16.03, 1178, 499, 201, 25],
-              ]
-          ).map(([a, b, l, top, len, h], i) => {
-            const k = Math.min(1, Math.max(0, (t - a) / (b - a)))
-            return (
-              <React.Fragment key={i}>
-                {photo(
-                  name === 'empty' ? 'brief' : 'request',
-                  'inset(' +
-                    top +
-                    'px ' +
-                    (1440 - l - len * k) +
-                    'px ' +
-                    (900 - top - h) +
-                    'px ' +
-                    l +
-                    'px)',
-                )}
-                {k > 0 && k < 1 && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: l + len * k,
-                      top: top + 4,
-                      height: 16,
-                      width: 1,
-                      background: '#111',
-                    }}
-                  />
-                )}
-              </React.Fragment>
-            )
-          })}
-        {name === 'drag' && (
-          <div
-            style={{
-              position: 'absolute',
-              left: px - 118,
-              top: py - 53,
-              width: 240,
-              height: 46,
-              boxShadow: '0 3px 10px #0002',
-              background: 'white',
-              overflow: 'hidden',
-              opacity: 0.9,
-            }}
-          >
-            <img
-              src="frames/drag.png"
-              style={{
-                position: 'absolute',
-                width: 1440,
-                left: -1175,
-                top: -182,
-              }}
-            />
-          </div>
-        )}
+        {still(shot)}
+        {wipe}
       </div>
-      <div
-        style={{
-          position: 'absolute',
-          left: (px - x) * scale,
-          top: (py - y) * scale,
-          opacity: t < 2.65 ? 0 : 1,
-        }}
-      >
+      <div style={{ position: 'absolute', left: (px - x) * scale, top: (py - y) * scale }}>
         <Pointer t={t} />
       </div>
-      <div
-        style={{
-          position: 'absolute',
-          ...(t >= 45 ? { top: 28 } : { bottom: 28 }),
-          width: '100%',
-          display: 'flex',
-          justifyContent: 'center',
-          opacity: subtitleAlpha,
-        }}
-      >
-        <div
-          style={{
-            padding: '12px 24px 15px',
-            fontSize: 43,
-            fontWeight: 500,
-            color: '#fff',
-            background: '#101010ed',
-          }}
-        >
-          {caption}
-        </div>
-      </div>
-      {t < 24.6 && (
+      {s.sim && (
         <span
           style={{
             position: 'absolute',
@@ -438,6 +164,263 @@ function Film() {
     </AbsoluteFill>
   )
 }
+
+const photo = (name) => '../summit/' + name + '.jpg'
+const serif = 'Georgia, serif',
+  sans = 'Arial, sans-serif',
+  mono = '"Cascadia Mono", Consolas, monospace'
+
+function Title({ lt }) {
+  const a = progress(lt, 0.2, 1)
+  return (
+    <AbsoluteFill style={{ background: `center 60% / cover url(${photo('braies')})` }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: 120,
+          bottom: 120,
+          width: 1180,
+          padding: '56px 64px 60px',
+          background: '#fff',
+          color: '#111',
+          opacity: a,
+          transform: `translateY(${(1 - a) * 24}px)`,
+        }}
+      >
+        <div style={{ font: `22px/1 ${sans}`, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#555' }}>
+          Windows app for Drupal Single Directory Components
+        </div>
+        <div style={{ font: `normal 132px/1 ${serif}`, letterSpacing: '-0.045em', margin: '28px 0 26px' }}>CanvasDeck</div>
+        <div style={{ font: `40px/1.3 ${sans}`, color: '#222' }}>
+          Find out why Drupal Canvas hides a component. Fix it, test every state and ship the change safely.
+        </div>
+      </div>
+    </AbsoluteFill>
+  )
+}
+
+function Chapter({ s, lt }) {
+  const a = progress(lt, 0, 0.5)
+  return (
+    <AbsoluteFill style={{ background: '#fff', color: '#111' }}>
+      <div style={{ position: 'absolute', left: 1460, top: 0, right: 0, bottom: 0, background: `center / cover url(${photo(s.photo)})` }} />
+      <div style={{ position: 'absolute', left: 170, top: 560, width: 1180, opacity: a, transform: `translateY(${(1 - a) * 20}px)` }}>
+        <div style={{ font: `30px/1 ${sans}`, color: '#666', letterSpacing: '0.12em' }}>{s.n}</div>
+        <div style={{ height: 1, background: '#262626', margin: '30px 0 34px' }} />
+        <div style={{ font: `normal 104px/1.05 ${serif}`, letterSpacing: '-0.04em' }}>{s.title}</div>
+      </div>
+    </AbsoluteFill>
+  )
+}
+
+const typed = (text, lt, a, b) => text.slice(0, Math.round(text.length * Math.max(0, Math.min(1, (lt - a) / (b - a)))))
+const tone = (line) =>
+  /^HIDDEN/.test(line)
+    ? '#b3261e'
+    : /^WARNINGS/.test(line)
+      ? '#8a5a00'
+      : /^READY/.test(line)
+        ? '#1a7f37'
+        : /^(New|Fixed) since|^Prop changes|^\d+ components|^Canvas readiness/.test(line)
+          ? '#111'
+          : '#333'
+function Window({ title, children, scroll = 0 }) {
+  return (
+    <AbsoluteFill style={{ background: '#ecebe7' }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: 70,
+          top: 54,
+          right: 70,
+          bottom: 150,
+          background: '#fff',
+          border: '1px solid #c9c8c3',
+          boxShadow: '0 10px 40px #0000001a',
+          overflow: 'hidden',
+        }}
+      >
+        <div style={{ height: 58, borderBottom: '1px solid #ddd', font: `24px/58px ${sans}`, color: '#444', paddingLeft: 26 }}>{title}</div>
+        <div style={{ position: 'absolute', top: 59, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
+          <div style={{ padding: '26px 34px', font: `28px/1.45 ${mono}`, whiteSpace: 'pre-wrap', color: '#222', transform: `translateY(${-scroll}px)` }}>
+            {children}
+          </div>
+        </div>
+      </div>
+    </AbsoluteFill>
+  )
+}
+const PROMPT = 'PS C:\\sites\\summit> '
+function Run({ lt, run, a, out, lines, max = 99, exit }) {
+  const all = run.text.split('\n').slice(0, max)
+  return (
+    <>
+      <div>
+        <span style={{ color: '#777' }}>{PROMPT}</span>
+        <span style={{ color: '#111', fontWeight: 600 }}>{typed(run.command, lt, a, a + 0.9)}</span>
+      </div>
+      {all
+        .filter((_, i) => lt >= out + i * 0.035)
+        .map((l, i) => (
+          <div key={i} style={{ color: tone(l), fontWeight: tone(l) === '#333' ? 400 : 600 }}>
+            {l || ' '}
+          </div>
+        ))}
+      {lines && lt >= out + all.length * 0.035 && all.length < run.text.split('\n').length && <div style={{ color: '#888' }}>…</div>}
+      {exit !== undefined && lt >= exit && (
+        <>
+          <div style={{ marginTop: 10 }}>
+            <span style={{ color: '#777' }}>{PROMPT}</span>
+            <span style={{ color: '#111', fontWeight: 600 }}>{typed('$LASTEXITCODE', lt, exit, exit + 0.5)}</span>
+          </div>
+          {lt >= exit + 0.8 && <div style={{ color: '#b3261e', fontWeight: 700 }}>{run.exit}</div>}
+        </>
+      )}
+    </>
+  )
+}
+function Terminal({ s, lt }) {
+  const [one, two, three] = cli.runs
+  return (
+    // The exit code would fall below the window on the first page, so it scrolls.
+    <Window title="Windows PowerShell" scroll={s.page === 0 ? 110 * progress(lt, 4.4, 4.7) : 0}>
+      {s.page === 0 ? (
+        <Run lt={lt} run={one} a={0.3} out={1.5} exit={4.6} />
+      ) : (
+        <>
+          <Run lt={lt} run={two} a={0.3} out={1.4} max={9} lines exit={3.1} />
+          {lt >= 4.1 && (
+            <div style={{ marginTop: 18 }}>
+              <Run lt={lt} run={three} a={4.1} out={5.1} max={3} lines />
+            </div>
+          )}
+        </>
+      )}
+    </Window>
+  )
+}
+function Mcp({ lt }) {
+  // The request on one line, then the response with each fix on one line and
+  // long messages shortened, large enough to read. The two issues fill the page.
+  const request = JSON.stringify({ name: 'check_component', arguments: { name: 'hut-card' } })
+  const response = JSON.stringify(cli.mcp, null, 2)
+    .replace(/\{\n\s+"kind"[^}]*\}/g, (m) => m.replace(/\s*\n\s*/g, ' '))
+    .replace(/("message": ")([^"]{58})[^"]*"/g, '$1$2…"')
+    .split('\n')
+  const LH = 48,
+    view = 18,
+    shown = Math.min(view, response.filter((_, i) => lt >= 1.6 + i * 0.07).length),
+    scroll = 0
+  return (
+    <Window title="canvasdeck-mcp · stdio">
+      <div style={{ font: `22px/1 ${sans}`, color: '#666', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+        Coding assistant → CanvasDeck · tools/call
+      </div>
+      <div style={{ font: `36px/1.4 ${mono}`, color: '#111', fontWeight: 600, margin: '14px 0 26px' }}>
+        {typed(request, lt, 0.3, 1.2)}
+      </div>
+      <div style={{ font: `22px/1 ${sans}`, color: '#666', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 14 }}>
+        CanvasDeck → coding assistant
+      </div>
+      <div style={{ height: view * LH, overflow: 'hidden', font: `33px/${LH}px ${mono}`, WebkitMaskImage: 'linear-gradient(#000 88%, transparent)' }}>
+        <div style={{ transform: `translateY(${-scroll}px)` }}>
+          {response.slice(0, shown).map((l, i) => (
+            <div
+              key={i}
+              style={{
+                color: /"(rule|status|severity)"/.test(l) ? '#b3261e' : /"fix"/.test(l) ? '#1a7f37' : '#333',
+                fontWeight: /"(rule|fix|status)"/.test(l) ? 600 : 400,
+                whiteSpace: 'pre',
+              }}
+            >
+              {l}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Window>
+  )
+}
+function End({ lt }) {
+  const a = progress(lt, 0, 0.7)
+  const items = [
+    'Canvas readiness with one-click fixes',
+    'States: every value, phone width and Arabic',
+    'canvasdeck-check for CI, check_component over MCP',
+    'Apply to source with a diff and a backup',
+    'Copy components between projects',
+    'Import, generate, try on a page, export a copy',
+  ]
+  return (
+    <AbsoluteFill style={{ background: '#fff', color: '#111' }}>
+      <div style={{ position: 'absolute', left: 1600, top: 0, right: 0, bottom: 0, background: `center / cover url(${photo('stars')})` }} />
+      <div style={{ position: 'absolute', left: 170, top: 230, width: 1300, opacity: a }}>
+        <div style={{ font: `normal 120px/1 ${serif}`, letterSpacing: '-0.045em' }}>CanvasDeck</div>
+        <div style={{ height: 1, background: '#262626', margin: '46px 0 40px' }} />
+        {items.map((x, i) => (
+          <div key={i} style={{ font: `38px/1.7 ${sans}`, opacity: progress(lt, 0.3 + i * 0.12, 0.8 + i * 0.12) }}>
+            {x}
+          </div>
+        ))}
+        <div style={{ font: `24px/1.4 ${sans}`, color: '#666', marginTop: 50 }}>
+          Windows desktop app for Drupal 10.3 and 11. Claude responses in this film are simulated.
+        </div>
+      </div>
+    </AbsoluteFill>
+  )
+}
+
+function SceneView({ s, t }) {
+  const lt = t - s.start
+  if (s.kind === 'title') return <Title lt={lt} />
+  if (s.kind === 'chapter') return <Chapter s={s} lt={lt} />
+  if (s.kind === 'term') return <Terminal s={s} lt={lt} />
+  if (s.kind === 'mcp') return <Mcp lt={lt} />
+  if (s.kind === 'end') return <End lt={lt} />
+  return <UI s={s} lt={lt} t={t} />
+}
+
+const FADE = 0.3
+function Film() {
+  const frame = useCurrentFrame(),
+    t = frame / fps
+  const i = scenes.findLastIndex((s) => t >= s.start)
+  const s = scenes[i],
+    prev = scenes[i - 1],
+    lt = t - s.start
+  const fading = prev && lt < FADE && (s.kind || prev.kind)
+  const caption = s.kind && !['term', 'mcp'].includes(s.kind) ? null : captionOf(s, lt)
+  const capStart = s.start + (Array.isArray(s.cap) ? Math.max(0, ...s.cap.filter((x) => lt >= x[0]).map((x) => x[0])) : 0)
+  const same = !Array.isArray(s.cap) && prev && !prev.kind && captionOf(prev, prev.dur) === caption
+  const capAlpha = Math.min(same ? 1 : progress(t, capStart, capStart + 0.15), 1 - progress(t, seconds - 0.3, seconds))
+  useLayoutEffect(() => {
+    window.ready = frame
+  }, [frame])
+  return (
+    <AbsoluteFill style={{ overflow: 'hidden', fontFamily: 'Segoe UI, sans-serif', background: '#fff' }}>
+      {fading && <SceneView s={prev} t={s.start - 1 / fps} />}
+      <AbsoluteFill style={{ opacity: fading ? progress(lt, 0, FADE) : 1 }}>
+        <SceneView s={s} t={t} />
+      </AbsoluteFill>
+      {caption && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 28,
+            width: '100%',
+            display: 'flex',
+            justifyContent: 'center',
+            opacity: capAlpha,
+          }}
+        >
+          <div style={{ padding: '12px 24px 15px', fontSize: 43, fontWeight: 500, color: '#fff', background: '#101010ed' }}>
+            {caption}
+          </div>
+        </div>
+      )}
+    </AbsoluteFill>
+  )
+}
 function Root() {
   const ref = useRef(null)
   window.move = (f) => ref.current.seekTo(f)
@@ -445,7 +428,7 @@ function Root() {
     <Player
       ref={ref}
       component={Film}
-      durationInFrames={fps * seconds}
+      durationInFrames={Math.round(fps * seconds)}
       fps={fps}
       compositionWidth={W}
       compositionHeight={H}

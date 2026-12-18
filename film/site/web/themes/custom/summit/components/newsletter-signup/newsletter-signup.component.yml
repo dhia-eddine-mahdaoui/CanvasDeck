@@ -1,0 +1,16 @@
+name: Newsletter signup
+status: stable
+group: Editorial
+props:
+  type: object
+  required: [heading, action]
+  properties:
+    heading:
+      title: Heading
+      type: string
+      examples: ['New episodes every second Friday']
+    action:
+      title: Form action URL
+      type: string
+      format: uri-reference
+      examples: ['/newsletter']

@@ -183,10 +183,7 @@ impl Scan {
                 continue;
             }
             if m.is_dir() {
-                if !matches!(
-                    name.as_str(),
-                    "vendor" | "node_modules" | "core" | "target" | "files" | "cache" | "tests"
-                ) {
+                if !SKIP_DIRS.contains(&name.as_str()) {
                     dirs.push(path)
                 }
             } else if m.is_file() {
@@ -371,17 +368,8 @@ pub(crate) fn inbox_dir(root: &str, host: &str) -> Result<PathBuf, String> {
     if host.is_empty() {
         return Ok(Path::new(root).join(".canvasdeck-inbox"));
     }
-    let data = match std::env::var_os("CANVASDECK_DATA_DIR") {
-        Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(
-            std::env::var_os("LOCALAPPDATA").ok_or("Cannot locate the app data folder")?,
-        )
-        .join("com.canvasdeck.studio"),
-    };
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in format!("{host}\0{root}").bytes() {
-        hash = (hash ^ b as u64).wrapping_mul(0x100000001b3);
-    }
+    let data = data_dir()?;
+    let hash = fnv(FNV_SEED, format!("{host}\0{root}").as_bytes());
     let label: String = host
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
@@ -496,9 +484,364 @@ pub fn export_component(
     Ok(relative(&base, &dest))
 }
 
+/// Directories no scan or watch descends into.
+const SKIP_DIRS: [&str; 7] = [
+    "vendor",
+    "node_modules",
+    "core",
+    "target",
+    "files",
+    "cache",
+    "tests",
+];
+
+const FNV_SEED: u64 = 0xcbf29ce484222325;
+fn fnv(mut hash: u64, bytes: &[u8]) -> u64 {
+    for b in bytes {
+        hash = (hash ^ *b as u64).wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+/// The app's local data folder (`CANVASDECK_DATA_DIR` overrides it).
+pub(crate) fn data_dir() -> Result<PathBuf, String> {
+    Ok(match std::env::var_os("CANVASDECK_DATA_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(
+            std::env::var_os("LOCALAPPDATA").ok_or("Cannot locate the app data folder")?,
+        )
+        .join("com.canvasdeck.studio"),
+    })
+}
+
+static TEMP: AtomicU64 = AtomicU64::new(0);
+
+const CHANGED_ON_DISK: &str =
+    "The files changed on disk since you opened this draft. Check again, then reapply.";
+
+/// Current text of a component file, `None` if it does not exist.
+fn current(path: &Path) -> Result<Option<String>, String> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(err(e)),
+        Ok(m) if linked(&m) || !m.is_file() => Err("Unsafe component file".into()),
+        Ok(_) => read(path)
+            .map(Some)
+            .ok_or_else(|| "Cannot read the component file".into()),
+    }
+}
+
+/// Write `text` to `path` through a temporary file in the same directory.
+fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let temp = path.with_file_name(format!(
+        ".{name}.canvasdeck-{}-{}.tmp",
+        std::process::id(),
+        TEMP.fetch_add(1, Ordering::Relaxed)
+    ));
+    let result = (|| {
+        let mut file = fs::File::create_new(&temp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result.map_err(err)
+}
+
+/// Overwrite an existing local component's files with an edited draft, after
+/// checking nothing changed on disk since the draft was opened. The previous
+/// files are copied to `<data>/backups/<project>-<hash>/<slug>-<ms>/` first.
+pub fn apply_local(
+    root: &str,
+    dir: &str,
+    slug: &str,
+    yaml: &str,
+    twig: &str,
+    css: &str,
+    expected: &Value,
+) -> Result<Value, String> {
+    apply_local_in(&data_dir()?, root, dir, slug, yaml, twig, css, expected)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_local_in(
+    data: &Path,
+    root: &str,
+    dir: &str,
+    slug: &str,
+    yaml: &str,
+    twig: &str,
+    css: &str,
+    expected: &Value,
+) -> Result<Value, String> {
+    check_component(slug, yaml)?;
+    let Some(want) = ["yaml", "twig", "css"]
+        .iter()
+        .map(|k| expected[*k].as_str())
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Err("Expected the original yaml, twig and css".into());
+    };
+    let base = workspace(root)?;
+    if dir.is_empty()
+        || dir.split(['/', '\\']).any(|s| {
+            s.is_empty()
+                || s == "."
+                || s == ".."
+                || s.contains(':')
+                || s.ends_with('.')
+                || s.ends_with(' ')
+        })
+    {
+        return Err("Invalid component directory".into());
+    }
+    let mut target = base.clone();
+    for part in dir.split(['/', '\\']) {
+        target.push(part);
+        let m = fs::symlink_metadata(&target)
+            .map_err(|_| "The component directory no longer exists")?;
+        if linked(&m) || !m.is_dir() {
+            return Err("Unsafe component directory".into());
+        }
+    }
+    if !target.canonicalize().map_err(err)?.starts_with(&base) {
+        return Err("Unsafe component directory".into());
+    }
+    let files = [
+        (format!("{slug}.component.yml"), yaml),
+        (format!("{slug}.twig"), twig),
+        (format!("{slug}.css"), css),
+    ];
+    let mut before = Vec::new();
+    for (i, (name, _)) in files.iter().enumerate() {
+        let now = current(&target.join(name))?;
+        let same = match (&now, i) {
+            (None, 2) => want[2].is_empty(),
+            (Some(text), 2) if want[2].is_empty() => text.is_empty(),
+            (Some(text), _) => text == want[i],
+            (None, _) => false,
+        };
+        if !same {
+            return Err(CHANGED_ON_DISK.into());
+        }
+        before.push(now);
+    }
+
+    let label: String = base
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .take(40)
+        .collect();
+    let hash = fnv(FNV_SEED, base.to_string_lossy().as_bytes());
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis();
+    let project = data.join("backups").join(format!("{label}-{hash:016x}"));
+    fs::create_dir_all(&project).map_err(err)?;
+    let mut backup = project.join(format!("{slug}-{ms}"));
+    let mut n = 1;
+    while let Err(e) = fs::create_dir(&backup) {
+        if e.kind() != std::io::ErrorKind::AlreadyExists || n > 50 {
+            return Err(err(e));
+        }
+        backup = project.join(format!("{slug}-{ms}-{n}"));
+        n += 1;
+    }
+    for ((name, _), old) in files.iter().zip(&before) {
+        if let Some(text) = old {
+            fs::write(backup.join(name), text).map_err(err)?;
+        }
+    }
+
+    let mut written = Vec::new();
+    let mut removed = Vec::new();
+    for ((name, text), old) in files.iter().zip(&before) {
+        let path = target.join(name);
+        if name.ends_with(".css") && text.is_empty() {
+            if old.is_some() {
+                fs::remove_file(&path).map_err(err)?;
+                removed.push(name.clone());
+            }
+            continue;
+        }
+        if old.as_deref() == Some(*text) {
+            continue;
+        }
+        write_atomic(&path, text)?;
+        written.push(name.clone());
+    }
+    let shown = backup.to_string_lossy();
+    Ok(json!({
+        "backup": shown.strip_prefix(r"\\?\").unwrap_or(&shown),
+        "written": written,
+        "removed": removed,
+    }))
+}
+
+/// A cheap fingerprint of the component-related files under `root` (path,
+/// size and modification time), to notice edits made outside CanvasDeck.
+pub fn fingerprint(root: &str) -> Result<String, String> {
+    const SUFFIXES: [&str; 5] = [
+        ".component.yml",
+        ".twig",
+        ".css",
+        ".info.yml",
+        ".libraries.yml",
+    ];
+    let base = workspace(root)?;
+    let mut hash = FNV_SEED;
+    let mut files = 0u64;
+    let mut visited = 0usize;
+    let mut stack = vec![(base.clone(), 0usize)];
+    'walk: while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut names: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| !n.starts_with('.'))
+            .collect();
+        names.sort_unstable();
+        for name in names {
+            visited += 1;
+            if visited > 100_000 {
+                hash = fnv(hash, b"\0truncated");
+                break 'walk;
+            }
+            let path = dir.join(&name);
+            let Ok(m) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if linked(&m) {
+                continue;
+            }
+            if m.is_dir() {
+                if depth < 24 && !SKIP_DIRS.contains(&name.as_str()) {
+                    stack.push((path, depth + 1));
+                }
+            } else if m.is_file() && SUFFIXES.iter().any(|s| name.ends_with(s)) {
+                let modified = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                hash = fnv(hash, relative(&base, &path).as_bytes());
+                hash = fnv(hash, format!("\0{}\0{modified}\0", m.len()).as_bytes());
+                files += 1;
+            }
+        }
+    }
+    Ok(format!("{files}-{hash:016x}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn apply_local_backs_up_and_refuses_stale_drafts() {
+        let root = std::env::temp_dir().join(format!("canvasdeck-apply-{}", std::process::id()));
+        let data = root.join("data");
+        let project = root.join("project");
+        let comp = project.join("themes/demo/components/card");
+        fs::create_dir_all(&comp).unwrap();
+        fs::create_dir_all(&data).unwrap();
+        fs::write(comp.join("card.component.yml"), "name: Card").unwrap();
+        fs::write(comp.join("card.twig"), "{{ title }}").unwrap();
+        fs::write(comp.join("card.css"), ".card{}").unwrap();
+        let p = project.to_str().unwrap();
+        let d = "themes/demo/components/card";
+        let old = json!({"yaml":"name: Card","twig":"{{ title }}","css":".card{}"});
+        let snapshot = || {
+            ["card.component.yml", "card.twig", "card.css"]
+                .map(|f| fs::read_to_string(comp.join(f)).unwrap_or_default())
+        };
+
+        // Stale draft: nothing changes.
+        let stale = json!({"yaml":"name: Old","twig":"{{ title }}","css":".card{}"});
+        let e = apply_local_in(&data, p, d, "card", "name: New", "x", "", &stale).unwrap_err();
+        assert_eq!(e, CHANGED_ON_DISK);
+        assert_eq!(snapshot(), ["name: Card", "{{ title }}", ".card{}"]);
+        assert!(!data.join("backups").exists());
+
+        // Escaping the root is refused.
+        for bad in ["../project/themes", "themes/../..", "", "/themes", "c:x"] {
+            assert!(
+                apply_local_in(&data, p, bad, "card", "name: New", "x", "", &old).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(apply_local_in(&data, p, d, "../card", "name: New", "x", "", &old).is_err());
+
+        // Success: files replaced, css removed, old files backed up.
+        let r =
+            apply_local_in(&data, p, d, "card", "name: New", "{{ heading }}", "", &old).unwrap();
+        assert_eq!(snapshot(), ["name: New", "{{ heading }}", ""]);
+        assert!(!comp.join("card.css").exists());
+        assert_eq!(r["written"], json!(["card.component.yml", "card.twig"]));
+        assert_eq!(r["removed"], json!(["card.css"]));
+        let backup = Path::new(r["backup"].as_str().unwrap());
+        assert!(backup.starts_with(data.join("backups")));
+        assert_eq!(
+            fs::read_to_string(backup.join("card.twig")).unwrap(),
+            "{{ title }}"
+        );
+        assert_eq!(
+            fs::read_to_string(backup.join("card.css")).unwrap(),
+            ".card{}"
+        );
+        assert_eq!(
+            fs::read_dir(&comp).unwrap().count(),
+            2,
+            "no temp files left"
+        );
+
+        // Empty expected css accepts a missing css file and can create one.
+        let now = json!({"yaml":"name: New","twig":"{{ heading }}","css":""});
+        let r = apply_local_in(
+            &data,
+            p,
+            d,
+            "card",
+            "name: New",
+            "{{ heading }}",
+            "a{}",
+            &now,
+        )
+        .unwrap();
+        assert_eq!(r["written"], json!(["card.css"]));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn fingerprint_tracks_component_files() {
+        let root = std::env::temp_dir().join(format!("canvasdeck-print-{}", std::process::id()));
+        let comp = root.join("themes/demo/components/card");
+        fs::create_dir_all(&comp).unwrap();
+        fs::create_dir_all(root.join("node_modules/x")).unwrap();
+        fs::write(comp.join("card.twig"), "a").unwrap();
+        fs::write(comp.join("notes.txt"), "a").unwrap();
+        let r = root.to_str().unwrap();
+        let first = fingerprint(r).unwrap();
+        assert!(first.starts_with("1-"));
+        assert_eq!(fingerprint(r).unwrap(), first);
+        fs::write(comp.join("notes.txt"), "changed").unwrap();
+        fs::write(root.join("node_modules/x/x.twig"), "ignored").unwrap();
+        assert_eq!(fingerprint(r).unwrap(), first);
+        fs::write(comp.join("card.twig"), "ab").unwrap();
+        assert_ne!(fingerprint(r).unwrap(), first);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn round_trip() {
         let root = std::env::temp_dir().join(format!("canvasdeck-test-{}", std::process::id()));

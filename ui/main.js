@@ -1,6 +1,14 @@
 import { readBundle, bindImport, importPanel } from './import.js'
 import { pageStudio } from './pages.js'
 import { readinessView, bindReadiness, applyFixes } from './readiness.js'
+import { applyView, bindApply } from './apply.js'
+import {
+  portability,
+  rewriteTheme,
+  renameComponent,
+  transferView,
+  bindTransfer,
+} from './transfer.js'
 import { stateCases, statesView, bindStates } from './states.js'
 import {
   createIcons,
@@ -714,8 +722,13 @@ function library() {
           (!$('filter').value || s === $('filter').value),
       )
     $('results').innerHTML = rows.length
-      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined ? 'Edit' : 'Open as draft', 'outline')}</td></tr>`).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>Component</th><th>Provider</th><th>Inputs</th><th>Operations</th></tr></thead><tbody>${rows.map(([c, s, i]) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${esc(s)}</td><td>${fields(c).length}</td><td>${button('edit' + i, all[i].theme === undefined ? 'Edit' : 'Open as draft', 'outline')}${button('copy' + i, 'Copy to…', 'link')}</td></tr>`).join('')}</tbody></table>`
       : `<div class="empty"><h3>${all.length ? 'No matching components' : 'No components yet'}</h3><p>${!p.root || scan ? 'Add a component or import existing markup.' : 'Reconnect to see components on disk.'}</p></div>`
+    rows.forEach(([, , i]) =>
+      on('copy' + i, () =>
+        transferDialog({ ...all[i].draft, theme: all[i].theme ?? all[i].draft.theme }),
+      ),
+    )
     rows.forEach(([, s, i]) =>
       on('edit' + i, () => {
         const { draft, theme } = all[i]
@@ -765,6 +778,17 @@ async function readiness(recheck = false) {
   try {
     report = scan ? await invoke('readiness', { scan }) : null
     checkedAt = new Date()
+    // Keep the last different report so the view can say what changed.
+    const history = (p.reports ??= {})
+    if (report && JSON.stringify(report) !== JSON.stringify(history.current)) {
+      if (history.current) {
+        history.previous = history.current
+        history.previousAt = history.currentAt
+      }
+      history.current = report
+      history.currentAt = checkedAt.toISOString()
+      save()
+    }
   } catch (e) {
     report = null
     toast(describe(e))
@@ -773,7 +797,7 @@ async function readiness(recheck = false) {
   shell(
     'Canvas readiness',
     report
-      ? `<section class="panel">${scan?.incomplete ? '<p class="notice error">Some project files could not be read, so some components may be missing from this report.</p>' : ''}<div id="readiness">${readinessView(report, { project: p, checkedAt })}</div></section>`
+      ? `<section class="panel">${scan?.incomplete ? '<p class="notice error">Some project files could not be read, so some components may be missing from this report.</p>' : ''}<div id="readiness">${readinessView(report, { project: p, checkedAt, previous: p.reports?.previous, previousAt: p.reports?.previousAt, canWatch: !p.host, watching: !!watcher })}</div></section>`
       : `<div class="empty"><h3>Cannot read this project</h3><p>Check the folder or SSH connection, then check again.</p>${button('retryCheck', 'Check again', 'outline', 'refresh-cw')}</div>`,
     button('library2', 'Components', 'outline', 'blocks'),
   )
@@ -797,7 +821,34 @@ async function readiness(recheck = false) {
       if (c) states({ ...c, theme: t.path }, readiness)
     },
     onRecheck: () => readiness(true),
+    onWatch: () => {
+      watch(!watcher)
+      readiness()
+    },
   })
+}
+// Watch: poll a cheap fingerprint of the component files of a local
+// project and check again when it changes.
+let watcher = null
+function watch(enable) {
+  clearInterval(watcher?.timer)
+  watcher = null
+  if (!enable || !p?.root || p.host) return
+  const project = p,
+    state = { last: null }
+  watcher = { project, timer: null }
+  const tick = async () => {
+    if (p !== project) return watch(false)
+    try {
+      const now = await invoke('fingerprint', { root: project.root })
+      const changed = state.last !== null && now !== state.last
+      state.last = now
+      if (changed && view === 'Readiness' && !$('modal').open) readiness(true)
+      else if (changed) scan = null
+    } catch {}
+  }
+  tick()
+  watcher.timer = setInterval(tick, 2500)
 }
 // States: one component rendered in every meaningful prop combination.
 function states(c, back) {
@@ -1158,7 +1209,7 @@ function edit(c, section = 'Inputs') {
  }<div id="checks"></div><small>Local schema and Twig checks. Confirm discovery in Drupal after export.</small></div>
  <hr><h3>${icon('sparkles')} Assistant</h3><p>${esc(providerLabel())}</p>
  ${db.provider && db.provider !== 'offline' ? area('instruction', 'Request a revision', '', 4) + '<small>Sends this draft’s source and request to your provider. Creates a separate draft.</small>' + button('revise', 'Suggest changes', 'outline') : button('configure', 'Choose an AI provider', 'outline')}
- <hr>${button('duplicate', 'Duplicate draft')}${p.host && d.server && d.verifiedSource ? button('saveServer', 'Protected original…', 'outline') : ''}${!p.host && d.theme !== undefined ? button('siteCheck', 'Check installed component', 'outline') : ''}`
+ <hr>${!p.host && d.path && d.name && d.original ? button('applySource', 'Apply to source…', 'outline') : ''}${button('copyTo', 'Copy to another project', 'outline')}${button('duplicate', 'Duplicate draft')}${p.host && d.server && d.verifiedSource ? button('saveServer', 'Protected original…', 'outline') : ''}${!p.host && d.theme !== undefined ? button('siteCheck', 'Check installed component', 'outline') : ''}`
   let controls = ''
   if (tab === 'Inputs')
     controls = `<div class="grid">${props
@@ -1289,6 +1340,8 @@ function edit(c, section = 'Inputs') {
     repaint()
   })
   on('compare', compare)
+  on('applySource', applyDialog)
+  on('copyTo', () => transferDialog(d))
   on('siteCheck', () => {
     const slug = d.installed || d.name
     modal(
@@ -1452,7 +1505,15 @@ function exportDialog() {
   modal(`<div class="stack"><h2>Export component</h2>${select('target', 'Destination', [...themes.map((t) => [t.path, t.name + ' · ' + (t.path || '.')]), ...(!p.host && !themes.length && scan ? [['', 'Project folder']] : []), ['@', 'Choose another local folder']], d.theme)}
  <p class="path">components/${esc(d.slug)}/</p><p>Creates a new folder with YAML, Twig and optional CSS. Existing components are never overwritten. Review any imported code before installation.</p>
  <p>Preview values stay in the project. Use “Use values as examples” to include them in YAML.</p>
+ <div id="exportChanges"></div>
  <div class="row">${button('cancel', 'Cancel')}${button('write', 'Write new files', 'primary')}</div><p id="err" class="error"></p></div>`)
+  if (d.original && d.original.yaml !== d.yaml)
+    invoke('schema_changes', { before: d.original.yaml, after: d.yaml })
+      .then((changes) => {
+        if (!changes.breaking.length || !$('exportChanges')) return
+        $('exportChanges').innerHTML = `<div class="notice error"><strong>Breaking for content that uses the original</strong><ul>${changes.breaking.map((x) => `<li>${esc(x.message)}</li>`).join('')}</ul><p>A new copy leaves existing pages alone. Replacing the original would affect them.</p></div>`
+      })
+      .catch(() => {})
   on('write', async () => {
     try {
       const choice = $('target').value,
@@ -1493,6 +1554,155 @@ function exportDialog() {
       $('err').textContent = describe(e)
     }
   })
+}
+// Apply to source: write a draft back over the component it came from in a
+// local project, after showing the diff and any breaking schema changes.
+async function applyDialog() {
+  const draft = d,
+    project = p
+  if (project.host || !draft.path || !draft.original) return
+  const name = draft.name,
+    files = [
+      { name: name + '.component.yml', before: draft.original.yaml, after: draft.yaml },
+      { name: name + '.twig', before: draft.original.twig, after: draft.twig },
+      { name: name + '.css', before: draft.original.css || '', after: draft.css || '' },
+    ]
+  let changes = null,
+    check = null
+  try {
+    ;[changes, check] = await Promise.all([
+      invoke('schema_changes', { before: draft.original.yaml, after: draft.yaml }),
+      invoke('readiness_component', { name, yaml: draft.yaml, twig: draft.twig, css: draft.css || '' }),
+    ])
+  } catch (e) {
+    toast(describe(e))
+  }
+  if (d !== draft || p !== project) return
+  modal(`<div class="stack ap-modal">${applyView({ name, path: draft.path, files, changes, readiness: check, mode: 'apply' })}</div>`)
+  bindApply($('modal'), {
+    async onConfirm() {
+      const result = await invoke('apply_local', {
+        root: project.root,
+        dir: draft.path,
+        slug: name,
+        yaml: draft.yaml,
+        twig: draft.twig,
+        css: draft.css || '',
+        expected: {
+          yaml: draft.original.yaml,
+          twig: draft.original.twig,
+          css: draft.original.css || '',
+        },
+      })
+      draft.original = { ...draft.original, yaml: draft.yaml, twig: draft.twig, css: draft.css }
+      await save()
+      $('modal').close()
+      toast('Applied. Originals backed up to ' + result.backup)
+      if (p === project) {
+        await refresh()
+        if (view === 'Edit' && d === draft) edit(draft, tab)
+      }
+    },
+  })
+}
+// Copy a component into another project, after checking what it relies on
+// in its current theme that the target does not have.
+async function transferDialog(component) {
+  const sourceProject = p,
+    sourceScan = scan,
+    sourceTheme =
+      sourceScan?.themes.find((t) => t.path === (component.theme ?? activeTheme())) || null
+  const targets = db.projects
+    .map((x, index) => ({ x, index }))
+    .filter(({ x }) => x !== sourceProject)
+  if (!targets.length)
+    return toast('Open or create another project first, then copy into it.')
+  let c = { ...component, slug: component.slug || component.name },
+    index = targets[0].index,
+    targetScan = null,
+    theme = null,
+    slug = c.slug,
+    bound = false
+  async function load() {
+    const target = db.projects[index]
+    targetScan = null
+    if (target.root)
+      try {
+        targetScan = await invoke('discover', { root: target.root, host: target.host || '' })
+      } catch (e) {
+        toast(describe(e))
+      }
+    theme = targetScan?.themes.find((t) => t.path === target.activeTheme)?.path ?? targetScan?.themes[0]?.path ?? null
+  }
+  function show() {
+    const target = db.projects[index],
+      targetTheme = targetScan?.themes.find((t) => t.path === theme) || null
+    const result = portability(renameComponent(c, slug), {
+      sourceTheme,
+      targetScan,
+      targetTheme,
+      targetDrafts: target.drafts,
+    })
+    modal(`<div class="stack tr-modal">${transferView({
+      component: c,
+      sourceLabel: sourceProject.name,
+      projects: targets.map(({ x, index: i }) => ({ label: x.name + (x.host ? ' · ' + x.host : ''), index: i })),
+      targetIndex: index,
+      targetThemes: (targetScan?.themes || []).map((t) => ({ path: t.path, name: t.name })),
+      targetTheme: theme,
+      result,
+      slug,
+    })}</div>`)
+    if (bound) return
+    bound = true
+    bindTransfer($('modal'), {
+      async onProject(i) {
+        index = Number(i)
+        await load()
+        show()
+      },
+      onTheme(path) {
+        theme = path
+        show()
+      },
+      onSlug(value) {
+        slug = value
+        show()
+      },
+      onFix(issue) {
+        if (issue.fix?.kind === 'rename') slug = issue.fix.value
+        else if (issue.fix?.kind === 'rewrite-theme')
+          c = rewriteTheme(c, issue.fix.from, issue.fix.to)
+        show()
+      },
+      async onCopy({ index: i, theme: t, slug: s, open }) {
+        const target = db.projects[Number(i)],
+          copy = renameComponent(c, s)
+        const draft = {
+          name: copy.name,
+          slug: copy.slug,
+          yaml: copy.yaml,
+          twig: copy.twig,
+          css: copy.css || '',
+          theme: t ?? undefined,
+          original: { yaml: copy.yaml, twig: copy.twig, css: copy.css || '', theme: t ?? undefined },
+          values: structuredClone(component.values || { en: {}, ar: {} }),
+          copiedFrom: sourceProject.name,
+          id: crypto.randomUUID(),
+        }
+        target.drafts.unshift(draft)
+        await save()
+        $('modal').close()
+        toast('Copied to ' + target.name + ' as a draft.')
+        if (open) {
+          await openProject(target)
+          if (p === target) edit(draft)
+        }
+      },
+    })
+  }
+  await load()
+  show()
 }
 function saveToServer() {
   if (!p.host || !d.server || !d.verifiedSource || !scan || issues().length)

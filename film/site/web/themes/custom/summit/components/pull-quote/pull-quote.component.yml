@@ -1,0 +1,15 @@
+name: Pull quote
+status: stable
+group: Editorial
+props:
+  type: object
+  required: [quote]
+  properties:
+    quote:
+      title: Quote
+      type: string
+      examples: ['The lake was still enough to hear the oars.']
+    source:
+      title: Source
+      type: string
+      examples: ['Field Notes, episode 12']

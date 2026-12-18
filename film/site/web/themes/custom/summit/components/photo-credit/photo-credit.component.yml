@@ -1,0 +1,11 @@
+name: Photo credit
+status: stable
+group: Editorial
+props:
+  type: object
+  required: [credit]
+  properties:
+    credit:
+      title: Credit
+      type: string
+      examples: ['Photograph: Unsplash']

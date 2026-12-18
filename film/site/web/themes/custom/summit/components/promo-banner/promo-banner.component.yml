@@ -1,0 +1,11 @@
+name: Promo banner
+status: stable
+group: Elements
+props:
+  type: object
+  required: [text]
+  properties:
+    text:
+      title: Text
+      type: string
+      examples: ['Winter programme now open']

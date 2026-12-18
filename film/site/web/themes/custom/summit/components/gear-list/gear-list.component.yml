@@ -1,0 +1,17 @@
+name: Gear list
+status: stable
+group: Travel
+props:
+  type: object
+  required: [heading, items]
+  properties:
+    heading:
+      title: Heading
+      type: string
+      examples: ['What to pack']
+    items:
+      title: Items
+      type: array
+      items:
+        type: string
+      examples: [['Rain shell', 'Headlamp', 'Two litres of water']]

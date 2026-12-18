@@ -1,0 +1,15 @@
+name: Season dates
+status: stable
+group: Travel
+props:
+  type: object
+  required: [opens, closes]
+  properties:
+    opens:
+      title: Opens
+      type: string
+      examples: ['20 June']
+    closes:
+      title: Closes
+      type: string
+      examples: ['20 September']

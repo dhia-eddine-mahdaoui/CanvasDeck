@@ -1,0 +1,267 @@
+/* Apply to source / export review. Every class is prefixed ap- */
+.ap {
+  --ap-red: var(--red, #b31d3a);
+  --ap-amber: #a15c00;
+  --ap-green: #18794e;
+  --ap-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: min(820px, 80vw);
+  max-width: 1040px;
+}
+.ap code {
+  font-family: var(--ap-mono);
+  font-size: 12.5px;
+  background: #f3f5f8;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.ap-title {
+  font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: -0.3px;
+}
+.ap-title code {
+  font-size: 15px;
+}
+.ap-summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ap-plus {
+  color: var(--ap-green);
+  font-weight: 600;
+}
+.ap-minus {
+  color: var(--ap-red);
+  font-weight: 600;
+}
+.ap ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+.ap-mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: 1px;
+  background: var(--muted);
+}
+
+/* breaking changes */
+.ap-breaking {
+  border: 1px solid #efc2cb;
+  border-left: 3px solid var(--ap-red);
+  background: #fdf5f6;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.ap-breaking-title {
+  font-weight: 600;
+  color: var(--ap-red);
+}
+.ap-breaking .ap-mark {
+  background: var(--ap-red);
+}
+.ap-ack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ap-safe {
+  font-size: 13px;
+}
+.ap-safe summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+/* readiness of the draft */
+.ap-ready {
+  font-size: 13px;
+}
+.ap-ready p {
+  font-weight: 500;
+}
+.ap-ready-ok .ap-mark {
+  background: var(--ap-green);
+}
+.ap-ready-warn .ap-mark {
+  background: var(--ap-amber);
+}
+.ap-ready-hidden {
+  color: var(--ap-red);
+}
+.ap-ready-hidden .ap-mark {
+  background: var(--ap-red);
+}
+.ap-ready-hidden ul {
+  color: inherit;
+}
+
+/* file tabs */
+.ap-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.ap-tab {
+  font: inherit;
+  font-family: var(--ap-mono);
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ap-tab[aria-selected='true'] {
+  color: inherit;
+  border-bottom-color: var(--blue);
+}
+.ap-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.ap-panel {
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+.ap-nochange {
+  padding: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* unified diff */
+.ap-diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--ap-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.ap-diff td {
+  padding: 0 8px;
+  vertical-align: top;
+}
+.ap-no {
+  width: 1%;
+  min-width: 4ch;
+  white-space: nowrap;
+  text-align: right;
+  color: #98a1b0;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.ap-sign {
+  width: 1%;
+  user-select: none;
+  color: var(--muted);
+}
+.ap-code {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.ap-add {
+  background: #e9f7ef;
+}
+.ap-add .ap-sign {
+  color: var(--ap-green);
+}
+.ap-del {
+  background: #fdecee;
+}
+.ap-del .ap-sign {
+  color: var(--ap-red);
+}
+.ap-fold td {
+  padding: 0;
+  background: #f3f5f8;
+}
+.ap-expand {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 3px 12px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  cursor: pointer;
+}
+.ap-expand:hover {
+  background: var(--soft);
+}
+
+.ap-note {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.ap-error {
+  color: var(--ap-red);
+  font-size: 13px;
+  border: 1px solid #efc2cb;
+  background: #fdf5f6;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.ap-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ap-btn {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+}
+.ap-btn:hover {
+  background: #f6f8fb;
+}
+.ap-btn.ap-primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+}
+.ap-btn.ap-primary:hover {
+  background: #0033a8;
+}
+.ap-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ap-btn:focus-visible,
+.ap-tab:focus-visible,
+.ap-expand:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+/* The default dialog is sized for short forms; a diff needs room. */
+dialog:has(.ap-modal) {
+  width: min(980px, 92vw);
+}

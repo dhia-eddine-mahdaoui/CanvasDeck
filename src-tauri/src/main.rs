@@ -246,6 +246,38 @@ fn readiness_component(name: String, yaml: String, twig: String, css: String) ->
     readiness::check(&name, &yaml, &twig, &css)
 }
 
+#[tauri::command]
+fn schema_changes(before: String, after: String) -> Value {
+    readiness::schema_changes(&before, &after)
+}
+
+/// Overwrite a local component with an edited draft. Refuses when the files
+/// on disk no longer match `expected`; backs up the old files first.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+async fn apply_local(
+    root: String,
+    dir: String,
+    slug: String,
+    yaml: String,
+    twig: String,
+    css: String,
+    expected: Value,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        project::apply_local(&root, &dir, &slug, &yaml, &twig, &css, &expected)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn fingerprint(root: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || project::fingerprint(&root))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -259,6 +291,9 @@ fn main() {
             inbox,
             readiness,
             readiness_component,
+            schema_changes,
+            apply_local,
+            fingerprint,
             site::canvas_status,
             remote::ssh_hosts,
             remote::ssh_browse,

@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { score } from './score.mjs'
-import { fps, seconds } from './timing.mjs'
+import { fps, seconds, chapters } from './timing.mjs'
 const ff = process.env.FFMPEG || 'ffmpeg'
 const out = 'out'
 mkdirSync(out, { recursive: true })
@@ -36,14 +36,15 @@ if (args[0] === 'finish') {
     'out/canvasdeck.mp4',
   )
   run(
+    // The GIF loops the readiness chapter.
     '-ss',
-    '45',
+    String(chapters[1]),
     '-t',
-    String(seconds - 45),
+    String(chapters[2] - chapters[1]),
     '-i',
     'out/silent.mp4',
     '-filter_complex',
-    '[0:v]fps=10,scale=1120:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
+    '[0:v]fps=8,scale=960:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
     '-loop',
     '0',
     'out/canvasdeck.gif',
@@ -125,19 +126,21 @@ try {
         '-threads',
         '4',
         '-preset',
-        'fast',
+        'medium',
         '-crf',
-        '13',
+        '18',
         'out/silent.mp4',
       ],
       { stdio: ['pipe', 'inherit', 'inherit'] },
     )
     const done = once(enc, 'close')
-    for (let i = 0; i < seconds * fps; i += workers.length) {
-      const frames = await Promise.all(workers.map((w, n) => w(i + n)))
+    for (let i = 0; i < Math.round(seconds * fps); i += workers.length) {
+      const frames = await Promise.all(
+        workers.filter((_, n) => i + n < Math.round(seconds * fps)).map((w, n) => w(i + n)),
+      )
       for (const buf of frames)
         if (!enc.stdin.write(buf)) await once(enc.stdin, 'drain')
-      if (i % 60 === 0) console.log(i + '/' + seconds * fps)
+      if (i % 60 === 0) console.log(i + '/' + Math.round(seconds * fps))
     }
     enc.stdin.end()
     if ((await done)[0]) throw Error('Encode failed')

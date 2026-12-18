@@ -1,0 +1,4 @@
+<article {{ attributes.addClass('hut-card') }}>
+  <h3>{{ name|escape }}</h3>
+  <p>{{ altitude|escape }} m · {{ beds|escape }} beds · {{ open ? 'Open' : 'Closed' }}</p>
+</article>

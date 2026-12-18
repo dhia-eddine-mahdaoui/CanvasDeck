@@ -430,7 +430,16 @@ impl TwigUse {
                 if !rest.contains(&Tok::Name("only".into())) {
                     self.shares_context = true;
                 }
-                self.expr(rest);
+                // `with`, `only`, `ignore missing` are keywords of the tag,
+                // not variables.
+                let args: Vec<Tok> = rest
+                    .iter()
+                    .filter(|t| {
+                        !matches!(t, Tok::Name(n) if matches!(n.as_str(), "with" | "only" | "ignore" | "missing"))
+                    })
+                    .cloned()
+                    .collect();
+                self.expr(&args);
             }
             "with" => {
                 for w in rest.windows(2) {
@@ -826,9 +835,529 @@ pub fn report(scan: &Value) -> Value {
     })
 }
 
+// ---------------------------------------------------------------- Schema changes
+
+fn parse_doc(yaml: &str) -> Result<Value, String> {
+    let doc = serde_yaml::from_str::<serde_yaml::Value>(yaml)
+        .map_err(|e| e.to_string())
+        .and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))?;
+    match doc {
+        Value::Object(m) => Ok(Value::Object(m)),
+        Value::Null => Ok(Value::Object(Map::new())),
+        _ => Err("The .component.yml is not a mapping of keys".into()),
+    }
+}
+
+fn change(kind: &str, prop: Option<&str>, message: String) -> Value {
+    json!({"kind":kind,"prop":prop,"message":message})
+}
+
+/// What Canvas stores for a prop: its types, `$ref` and item shape.
+fn shape_key(s: &Value) -> String {
+    let mut t = types(s);
+    t.sort_unstable();
+    let mut key = format!("{}#{}", t.join("|"), s["$ref"].as_str().unwrap_or(""));
+    if t.contains(&"array") {
+        key += &format!("[{}]", shape_key(&s["items"]));
+    }
+    key
+}
+
+/// "`string`", "`image`", "a list of `string`".
+fn describe(s: &Value) -> String {
+    if let Some(r) = s["$ref"].as_str().filter(|r| !r.is_empty()) {
+        return format!("`{}`", r.rsplit('/').next().unwrap_or(r));
+    }
+    let t = types(s);
+    if t == ["array"] {
+        return format!("a list of {}", describe(&s["items"]));
+    }
+    if t.is_empty() {
+        "no type".into()
+    } else {
+        format!("`{}`", t.join(" or "))
+    }
+}
+
+fn label(v: &Value) -> String {
+    v.as_str().map_or_else(|| v.to_string(), str::to_string)
+}
+
+fn enum_of(s: &Value) -> Option<&Vec<Value>> {
+    s["enum"]
+        .as_array()
+        .or_else(|| s["items"]["enum"].as_array())
+}
+
+fn plain_key(key: &str) -> String {
+    key.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// How alike two props look by name and title; 0 means unrelated.
+fn similarity(a: &str, sa: &Value, b: &str, sb: &Value) -> usize {
+    let words = |k: &str, s: &Value| -> BTreeSet<String> {
+        let mut text = humanize(k);
+        if let Some(t) = s["title"].as_str() {
+            text.push(' ');
+            text += t;
+        }
+        text.to_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| w.len() >= 3)
+            .map(str::to_string)
+            .collect()
+    };
+    let mut score = words(a, sa).intersection(&words(b, sb)).count();
+    let (pa, pb) = (plain_key(a), plain_key(b));
+    let prefix = pa
+        .chars()
+        .zip(pb.chars())
+        .take_while(|(x, y)| x == y)
+        .count();
+    if pa.len() >= 3 && pb.len() >= 3 && (pa.contains(&pb) || pb.contains(&pa) || prefix >= 4) {
+        score += 1;
+    }
+    if !sa["title"].is_null() && sa["title"] == sb["title"] {
+        score += 2;
+    }
+    score
+}
+
+fn tightened(key: &str, before: &Value, after: &Value, out: &mut Vec<Value>) {
+    let mut push = |what: String| {
+        out.push(change(
+            "prop-constraint-tightened",
+            Some(key),
+            format!("Values already saved in `{key}` may stop validating: {what}."),
+        ))
+    };
+    for (k, lower) in [
+        ("maxLength", true),
+        ("maxItems", true),
+        ("maximum", true),
+        ("exclusiveMaximum", true),
+        ("minLength", false),
+        ("minItems", false),
+        ("minimum", false),
+        ("exclusiveMinimum", false),
+    ] {
+        let (b, a) = (&before[k], &after[k]);
+        match (b.as_f64(), a.as_f64()) {
+            (None, Some(_)) => push(format!("`{k}` is now {a}")),
+            (Some(o), Some(n)) if (lower && n < o) || (!lower && n > o) => {
+                push(format!("`{k}` changed from {b} to {a}"))
+            }
+            _ => {}
+        }
+    }
+    match (before["pattern"].as_str(), after["pattern"].as_str()) {
+        (None, Some(p)) => push(format!("it must now match the pattern `{p}`")),
+        (Some(o), Some(p)) if o != p => push(format!("the pattern changed from `{o}` to `{p}`")),
+        _ => {}
+    }
+}
+
+fn compare_prop(k: &str, b: &Value, a: &Value, breaking: &mut Vec<Value>, safe: &mut Vec<Value>) {
+    if shape_key(b) != shape_key(a) {
+        breaking.push(change(
+            "prop-type-changed",
+            Some(k),
+            format!(
+                "Pages that already use this component store `{k}` as {}, which does not fit the new type {}.",
+                describe(b),
+                describe(a)
+            ),
+        ));
+        return;
+    }
+    let fmt = |s: &Value| {
+        s["format"]
+            .as_str()
+            .or(s["contentMediaType"].as_str())
+            .map(str::to_string)
+    };
+    if fmt(b) != fmt(a) {
+        let name = |f: Option<String>| f.map_or("plain text".to_string(), |f| format!("`{f}`"));
+        breaking.push(change(
+            "prop-format-changed",
+            Some(k),
+            format!(
+                "Values already saved in `{k}` were entered as {}, and Canvas now expects {}.",
+                name(fmt(b)),
+                name(fmt(a))
+            ),
+        ));
+    }
+    match (enum_of(b), enum_of(a)) {
+        (Some(old), Some(new)) => {
+            for v in old.iter().filter(|v| !new.contains(v)) {
+                breaking.push(change(
+                    "enum-value-removed",
+                    Some(k),
+                    format!(
+                        "Pages that chose `{}` for `{k}` no longer have an allowed value.",
+                        label(v)
+                    ),
+                ));
+            }
+            for v in new.iter().filter(|v| !old.contains(v)) {
+                safe.push(change(
+                    "enum-value-added",
+                    Some(k),
+                    format!("Editors can now choose `{}` for `{k}`.", label(v)),
+                ));
+            }
+        }
+        (None, Some(new)) => breaking.push(change(
+            "prop-constraint-tightened",
+            Some(k),
+            format!(
+                "`{k}` is now limited to {}; values already saved outside that list stop validating.",
+                new.iter().map(label).collect::<Vec<_>>().join(", ")
+            ),
+        )),
+        _ => {}
+    }
+    tightened(k, b, a, breaking);
+    if b["title"] != a["title"] {
+        safe.push(change(
+            "title-changed",
+            Some(k),
+            format!(
+                "Editors see the field `{k}` labelled \"{}\" instead of \"{}\".",
+                label(&a["title"]),
+                label(&b["title"])
+            ),
+        ));
+    }
+    if b["description"] != a["description"] {
+        safe.push(change(
+            "description-changed",
+            Some(k),
+            format!("The help text for `{k}` changed; saved values are unaffected."),
+        ));
+    }
+    if b["examples"] != a["examples"] {
+        safe.push(change(
+            "example-changed",
+            Some(k),
+            format!("New instances of this component start with a different `{k}`; existing pages keep their values."),
+        ));
+    }
+}
+
+/// What changes for pages that already use a component when its
+/// `.component.yml` goes from `before_yaml` to `after_yaml`.
+/// Returns `{"breaking":[...],"safe":[...]}`, each item `{"kind","prop","message"}`.
+pub fn schema_changes(before_yaml: &str, after_yaml: &str) -> Value {
+    let (before, after) = match (parse_doc(before_yaml), parse_doc(after_yaml)) {
+        (Ok(b), Ok(a)) => (b, a),
+        (Err(e), _) | (_, Err(e)) => {
+            let e = e.lines().next().unwrap_or("").to_string();
+            return json!({"breaking":[],"safe":[],"error":format!("Cannot compare schemas: {e}")});
+        }
+    };
+    let mut breaking = Vec::new();
+    let mut safe = Vec::new();
+    let empty = Map::new();
+    let props = |d: &Value| {
+        d["props"]["properties"]
+            .as_object()
+            .unwrap_or(&empty)
+            .clone()
+    };
+    let required = |d: &Value| -> BTreeSet<String> {
+        d["props"]["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    let (bp, ap) = (props(&before), props(&after));
+    let (br, ar) = (required(&before), required(&after));
+
+    if before["name"] != after["name"] {
+        safe.push(change(
+            "title-changed",
+            None,
+            format!(
+                "The library lists this component as \"{}\" instead of \"{}\".",
+                label(&after["name"]),
+                label(&before["name"])
+            ),
+        ));
+    }
+    if before["description"] != after["description"] {
+        safe.push(change(
+            "description-changed",
+            None,
+            "The component description changed; pages are unaffected.".into(),
+        ));
+    }
+
+    let added: Vec<&String> = ap.keys().filter(|k| !bp.contains_key(*k)).collect();
+    let mut renamed_to: HashSet<&str> = HashSet::new();
+    for (k, b) in &bp {
+        let Some(a) = ap.get(k) else {
+            let guess = added
+                .iter()
+                .filter(|n| !renamed_to.contains(n.as_str()) && shape_key(b) == shape_key(&ap[**n]))
+                .map(|n| (similarity(k, b, n, &ap[*n]), *n))
+                .filter(|(score, _)| *score > 0)
+                .max_by_key(|(score, _)| *score);
+            let mut message =
+                format!("Pages that already use this component lose the value of `{k}`.");
+            if let Some((_, n)) = guess {
+                renamed_to.insert(n);
+                message += &format!(" It looks like `{k}` was renamed to `{n}`; Canvas treats this as a removal, so keep the old name to preserve saved values.");
+            }
+            breaking.push(change("prop-removed", Some(k), message));
+            continue;
+        };
+        compare_prop(k, b, a, &mut breaking, &mut safe);
+        if ar.contains(k) && !br.contains(k) {
+            breaking.push(change(
+                "prop-now-required",
+                Some(k),
+                format!("`{k}` is now required, so pages that left it empty stop validating until someone fills it in."),
+            ));
+        }
+    }
+    for k in added {
+        if ar.contains(k) {
+            safe.push(change(
+                "prop-added",
+                Some(k),
+                format!("Editors get a new required field `{k}`; existing pages use its example value until edited."),
+            ));
+        } else {
+            safe.push(change(
+                "optional-prop-added",
+                Some(k),
+                format!("Editors get a new optional field `{k}`; existing pages are unchanged."),
+            ));
+        }
+    }
+
+    let slots = |d: &Value| d["slots"].as_object().unwrap_or(&empty).clone();
+    let (bs, as_) = (slots(&before), slots(&after));
+    for (k, b) in &bs {
+        match as_.get(k) {
+            None => breaking.push(change(
+                "slot-removed",
+                Some(k),
+                format!("Components placed in the slot `{k}` on existing pages are lost."),
+            )),
+            Some(a) if a["title"] != b["title"] => safe.push(change(
+                "title-changed",
+                Some(k),
+                format!(
+                    "Editors see the slot `{k}` labelled \"{}\" instead of \"{}\".",
+                    label(&a["title"]),
+                    label(&b["title"])
+                ),
+            )),
+            _ => {}
+        }
+    }
+    for k in as_.keys().filter(|k| !bs.contains_key(*k)) {
+        safe.push(change(
+            "slot-added",
+            Some(k),
+            format!("Editors get a new slot `{k}` to place components in."),
+        ));
+    }
+    json!({"breaking":breaking,"safe":safe})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn kinds(r: &Value, side: &str) -> Vec<String> {
+        r[side]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| {
+                format!(
+                    "{}:{}",
+                    i["kind"].as_str().unwrap(),
+                    i["prop"].as_str().unwrap_or("")
+                )
+            })
+            .collect()
+    }
+
+    const BASE: &str = r#"
+name: Card
+description: A card
+props:
+  required: [title]
+  properties:
+    title: {type: string, title: Title, maxLength: 80, examples: [Hi]}
+    subtitle: {type: string, title: Subtitle}
+    tone: {type: string, title: Tone, enum: [light, dark]}
+    count: {type: integer, title: Count, minimum: 0, maximum: 10}
+    when: {type: string, title: When, format: date}
+    code: {type: string, title: Code}
+slots:
+  body: {title: Body}
+  footer: {title: Footer}
+"#;
+
+    #[test]
+    fn include_keywords_are_not_variables() {
+        let yaml = "name: Card\nprops:\n  type: object\n  properties:\n    title: {type: string, title: Title, examples: [Hi]}\n";
+        let twig = "{% include 'summit:button' with {label: title} only %}{% include 'x.twig' ignore missing %}";
+        let out = check("card", yaml, twig, "");
+        assert!(
+            !out["issues"].as_array().unwrap().iter().any(|i| i["rule"] == "undeclared-twig-variable"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn identical_schema_has_no_changes() {
+        assert_eq!(schema_changes(BASE, BASE), json!({"breaking":[],"safe":[]}));
+    }
+
+    #[test]
+    fn breaking_kinds() {
+        let after = r#"
+name: Card
+description: A card
+props:
+  required: [title, tone]
+  properties:
+    title: {type: string, title: Title, maxLength: 40, examples: [Hi]}
+    tone: {type: string, title: Tone, enum: [light]}
+    count: {type: string, title: Count}
+    when: {type: string, title: When, format: date-time}
+    code: {type: string, title: Code, pattern: '^[A-Z]+$'}
+slots:
+  body: {title: Body}
+"#;
+        let r = schema_changes(BASE, after);
+        assert_eq!(
+            kinds(&r, "breaking"),
+            [
+                "prop-constraint-tightened:code",
+                "prop-type-changed:count",
+                "prop-removed:subtitle",
+                "prop-constraint-tightened:title",
+                "enum-value-removed:tone",
+                "prop-now-required:tone",
+                "prop-format-changed:when",
+                "slot-removed:footer",
+            ]
+        );
+        assert_eq!(
+            r["breaking"][2]["message"],
+            "Pages that already use this component lose the value of `subtitle`."
+        );
+        assert!(r["breaking"][3]["message"]
+            .as_str()
+            .unwrap()
+            .contains("from 80 to 40"));
+        assert_eq!(kinds(&r, "safe"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn numeric_bounds_and_new_enum_tighten() {
+        let before = "props:\n  properties:\n    n: {type: integer, title: N, minimum: 0, maximum: 10}\n    s: {type: string, title: S}\n";
+        let after = "props:\n  properties:\n    n: {type: integer, title: N, minimum: 1, maximum: 5}\n    s: {type: string, title: S, enum: [a]}\n";
+        let r = schema_changes(before, after);
+        assert_eq!(
+            kinds(&r, "breaking"),
+            [
+                "prop-constraint-tightened:n",
+                "prop-constraint-tightened:n",
+                "prop-constraint-tightened:s"
+            ]
+        );
+        // Loosening is not breaking.
+        let r = schema_changes(after, before);
+        assert_eq!(kinds(&r, "breaking"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rename_hint() {
+        let before = "props:\n  properties:\n    subtitle: {type: string, title: Subtitle}\n    hero_image: {type: object, title: Image, $ref: json-schema-definitions://canvas.module/image}\n";
+        let after = "props:\n  properties:\n    sub_title: {type: string, title: Sub title}\n    picture: {type: object, title: Image, $ref: json-schema-definitions://canvas.module/image}\n    count: {type: integer, title: Count}\n";
+        let r = schema_changes(before, after);
+        let msg = |i: usize| r["breaking"][i]["message"].as_str().unwrap().to_string();
+        assert_eq!(
+            kinds(&r, "breaking"),
+            ["prop-removed:hero_image", "prop-removed:subtitle"]
+        );
+        assert!(msg(0).contains("looks like `hero_image` was renamed to `picture`"));
+        assert!(msg(1).contains(
+            "looks like `subtitle` was renamed to `sub_title`; Canvas treats this as a removal"
+        ));
+        // Different type: no hint.
+        let after = "props:\n  properties:\n    sub_title: {type: integer, title: Subtitle}\n";
+        let r = schema_changes(
+            "props:\n  properties:\n    subtitle: {type: string, title: Subtitle}\n",
+            after,
+        );
+        assert!(!r["breaking"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("renamed"));
+    }
+
+    #[test]
+    fn safe_kinds() {
+        let after = r#"
+name: Feature card
+description: A better card
+props:
+  required: [title, badge]
+  properties:
+    title: {type: string, title: Heading, maxLength: 80, examples: [Hello], description: Main text}
+    subtitle: {type: string, title: Subtitle}
+    tone: {type: string, title: Tone, enum: [light, dark, brand]}
+    count: {type: integer, title: Count, minimum: 0, maximum: 10}
+    when: {type: string, title: When, format: date}
+    code: {type: string, title: Code}
+    badge: {type: string, title: Badge, examples: [New]}
+    note: {type: string, title: Note}
+slots:
+  body: {title: Content}
+  footer: {title: Footer}
+  aside: {title: Aside}
+"#;
+        let r = schema_changes(BASE, after);
+        assert_eq!(kinds(&r, "breaking"), Vec::<String>::new());
+        assert_eq!(
+            kinds(&r, "safe"),
+            [
+                "title-changed:",
+                "description-changed:",
+                "title-changed:title",
+                "description-changed:title",
+                "example-changed:title",
+                "enum-value-added:tone",
+                "prop-added:badge",
+                "optional-prop-added:note",
+                "title-changed:body",
+                "slot-added:aside",
+            ]
+        );
+    }
+
+    #[test]
+    fn unparsable_yaml_reports_error() {
+        let r = schema_changes("props: [", BASE);
+        assert!(r["error"].is_string());
+        assert_eq!(r["breaking"], json!([]));
+    }
 
     fn rules(r: &Value) -> Vec<String> {
         r["issues"]

@@ -1,0 +1,28 @@
+name: Field trip
+status: stable
+group: Travel
+props:
+  type: object
+  required: [title, date, location, link_url, link_label]
+  properties:
+    date:
+      title: Date
+      type: string
+      examples: ['18 July 2027']
+    title:
+      title: Title
+      type: string
+      examples: ['Lake Braies by boat']
+    location:
+      title: Location
+      type: string
+      examples: ['South Tyrol, Italy · 3 hours']
+    link_url:
+      title: Reservation URL
+      type: string
+      format: uri
+      examples: ['https://example.org/field-trips/braies']
+    link_label:
+      title: Link label
+      type: string
+      examples: ['Reserve a seat']

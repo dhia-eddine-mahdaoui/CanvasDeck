@@ -1,0 +1,13 @@
+<article {{ attributes.addClass('episode-teaser') }}>
+  <div class="episode-teaser__copy">
+    {% if programme or duration %}
+      <div class="episode-teaser__details">
+        {% if programme %}<bdi>{{ programme|escape }}</bdi>{% endif %}
+        {% if programme and duration %}<span aria-hidden="true">·</span>{% endif %}
+        {% if duration %}<bdi>{{ duration|escape }}</bdi>{% endif %}
+      </div>
+    {% endif %}
+    <a class="episode-teaser__title" href="{{ destination|escape }}"><bdi>{{ headline|escape }}</bdi></a>
+  </div>
+</article>
+
