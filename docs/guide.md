@@ -24,7 +24,13 @@ of prompts, source and endpoint URLs. Wait for the saved indicator before closin
 
 Use **Ctrl+B** or the sidebar toggle to switch between labels and icons. This preference persists across launches. Use the home page to search recent projects, import a component, or open one of four editable templates in My drafts.
 
-### Browse a remote site
+### Import a component
+
+Choose **Import component** on Home to work in **My drafts**, or use the same action inside a project to preview with its theme. On the **SDC** tab, select or drop files together. For example, use `record.component.yml`, `record.twig` and optionally `record.css`. Each file can be up to 1 MiB. Review the detected fields in the sidebar. An asterisk marks a required field. Select **Create draft** to edit a local copy.
+
+For **HTML** or **Twig**, paste the source to inspect the fields. On **Inputs**, string fields with a list of allowed values use a dropdown. Try the built-in record release, train departure or exhibition listing to see how choices, numbers and switches affect the preview.
+
+## Browse a remote site
 
 Choose **Browse SSH** and enter a trusted SSH alias or `user@host:port`. The username and port are optional. **Saved hosts** shows prior project hosts and explicit aliases from the main OpenSSH config. Choose an alias or press Enter in the host field to browse home. Navigate with folders, breadcrumbs and Up. Select **Open this folder** when you reach the Drupal root or theme. The manual path field is optional.
 

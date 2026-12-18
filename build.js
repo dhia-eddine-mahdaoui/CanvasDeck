@@ -6,6 +6,7 @@ await build({
   entryPoints: ['ui/main.js'],
   outfile: 'desktop-dist/main.js',
   bundle: true,
+  loader: { '.twig': 'text', '.yml': 'text', '.css': 'text' },
   platform: 'browser',
   alias: { twig: resolve('node_modules/twig/twig.min.js') },
   legalComments: 'eof',

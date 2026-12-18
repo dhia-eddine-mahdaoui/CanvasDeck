@@ -1,0 +1,30 @@
+name: Train departure
+status: stable
+props:
+  type: object
+  required: [time, city]
+  properties:
+    time:
+      title: Departure time
+      type: string
+      examples: ["08:42"]
+    city:
+      title: Destination
+      type: string
+      examples: ["Zürich HB"]
+    via:
+      title: Via
+      type: string
+      examples: ["Bern · Olten"]
+    train:
+      title: Train number
+      type: string
+      examples: ["IC 8"]
+    platform:
+      title: Platform
+      type: integer
+      examples: [6]
+    delay:
+      title: Delay in minutes
+      type: integer
+      examples: [0]

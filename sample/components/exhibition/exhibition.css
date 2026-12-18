@@ -1,0 +1,54 @@
+.cd-exhibit {
+  container-type: inline-size;
+  color: #171417;
+  background: #eadffb;
+  font:
+    16px Arial,
+    sans-serif;
+  padding: 22px 30px;
+  max-width: 940px;
+  overflow: hidden;
+}
+.cd-exhibit header,
+.cd-exhibit footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: clamp(12px, 2cqw, 19px);
+}
+.cd-exhibit > div {
+  padding: 28px 0;
+  margin: 14px 0;
+  border-block: 1px solid;
+  position: relative;
+}
+.cd-exhibit h2 {
+  color: inherit;
+  margin: 6px 0 0;
+  max-width: 73%;
+  font:
+    normal clamp(33px, 9cqw, 78px)/0.96 Georgia,
+    serif;
+  letter-spacing: -0.06em;
+}
+.cd-exhibit small {
+  font: clamp(14px, 2.5cqw, 22px) Arial;
+}
+.cd-exhibit aside {
+  position: absolute;
+  inset: 8% 3% 8% auto;
+  width: 16%;
+  display: flex;
+  transform: skew(-19deg);
+}
+.cd-exhibit i {
+  flex: 1;
+  background: #391991;
+  margin: 0 4%;
+  transform: skewY(25deg);
+}
+.cd-exhibit i:nth-child(2) {
+  transform: skewY(-25deg);
+  background: #8464ee;
+}

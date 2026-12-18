@@ -1,0 +1,58 @@
+.cd-depart {
+  font:
+    16px/1.3 Arial,
+    sans-serif;
+  color: white;
+  background: #10285b;
+  padding: 26px;
+  container-type: inline-size;
+  max-width: 940px;
+}
+.cd-depart > * {
+  display: grid;
+  grid-template-columns: 27% minmax(0, 1fr) 16%;
+  align-items: center;
+}
+.cd-depart header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid #ffffff80;
+  font-size: clamp(12px, 2.2cqw, 18px);
+}
+.cd-depart header b {
+  justify-self: start;
+  padding: 2px 9px;
+  background: #fff;
+  color: #10285b;
+}
+.cd-depart header span:last-child {
+  justify-self: end;
+}
+.cd-depart > div {
+  margin: 24px 0 16px;
+  font-size: clamp(23px, 7cqw, 64px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.cd-depart h2 {
+  font: inherit;
+  font-weight: bold;
+  color: white;
+  margin: 0;
+}
+.cd-depart div b {
+  justify-self: end;
+}
+.cd-depart footer {
+  font-size: clamp(13px, 2.4cqw, 20px);
+}
+.cd-depart footer span:first-child {
+  font-weight: bold;
+}
+@container (max-width:460px) {
+  .cd-depart h2 {
+    font-size: 20px;
+  }
+  .cd-depart footer {
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,31 @@
+name: Record release
+status: stable
+props:
+  type: object
+  required: [artist, title]
+  properties:
+    artist:
+      title: Artist
+      type: string
+      examples: ["Koya Ensemble"]
+    title:
+      title: Album title
+      type: string
+      examples: ["Night Crossing"]
+    format:
+      title: Format
+      type: string
+      enum: ["Vinyl","CD","Digital"]
+      examples: ["Vinyl"]
+    year:
+      title: Release year
+      type: integer
+      examples: [2026]
+    price:
+      title: Price
+      type: string
+      examples: ["€28"]
+    available:
+      title: In stock
+      type: boolean
+      examples: [true]

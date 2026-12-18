@@ -1,0 +1,5 @@
+<section class="cd-depart">
+  <header><b>{{ train|escape }}</b><span>Departure</span><span>Platform</span></header>
+  <div><strong>{{ time|escape }}</strong><h2>{{ city|escape }}</h2><b>{{ platform }}</b></div>
+  <footer><span>{% if delay > 0 %}+{{ delay }} min{% else %}On time{% endif %}</span><span>via {{ via|escape }}</span></footer>
+</section>

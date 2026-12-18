@@ -1,0 +1,75 @@
+.cd-record {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  background: #f4f1ea;
+  color: #151515;
+  font:
+    16px Arial,
+    sans-serif;
+  max-width: 940px;
+  container-type: inline-size;
+}
+.cd-record > div {
+  background: #c74629;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  position: relative;
+  min-height: 205px;
+}
+.cd-record i {
+  position: absolute;
+  width: 84%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #121212;
+  display: grid;
+  place-items: center;
+  box-shadow:
+    inset 0 0 0 6px #151515,
+    inset 0 0 0 7px #363431,
+    inset 0 0 0 18px #161616,
+    inset 0 0 0 19px #333;
+}
+.cd-record i::before,
+.cd-record i::after {
+  content: '';
+  width: 33%;
+  aspect-ratio: 1;
+  background: #fff7da;
+  border-radius: 50%;
+  position: absolute;
+}
+.cd-record i::after {
+  width: 4%;
+  background: #161616;
+}
+.cd-record section {
+  padding: clamp(14px, 4cqw, 40px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cd-record small {
+  font: 600 11px/1.4 Arial;
+  letter-spacing: 0.12em;
+}
+.cd-record h2 {
+  margin: 24px 0 6px;
+  font: normal clamp(28px, 6.2cqw, 60px)/0.97 Georgia;
+  letter-spacing: -0.055em;
+  color: inherit;
+}
+.cd-record p {
+  margin: 0 0 26px;
+  font-size: clamp(14px, 2.5cqw, 22px);
+}
+.cd-record footer {
+  margin-top: auto;
+  padding-top: 13px;
+  border-top: 1px solid;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}

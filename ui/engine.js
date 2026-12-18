@@ -43,14 +43,22 @@ export function parseFields(yaml) {
     const type = Array.isArray(p?.type)
       ? p.type.find((t) => t !== 'null')
       : p?.type
+    const choices =
+      type === 'string' &&
+      Array.isArray(p?.enum) &&
+      p.enum.every((v) => typeof v === 'string')
+        ? p.enum
+        : []
     return {
       key,
+      choices,
       title: p?.title || pretty(key),
       type,
       required: !!props.required?.includes?.(key),
       value:
         p?.examples?.[0] ??
         p?.default ??
+        choices[0] ??
         { boolean: false, integer: 0, number: 0 }[type] ??
         '',
     }

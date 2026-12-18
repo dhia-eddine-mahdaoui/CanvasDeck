@@ -1,3 +1,4 @@
+import { readBundle, bindImport, importPanel } from './import.js'
 import { pageStudio } from './pages.js'
 import {
   createIcons,
@@ -254,7 +255,14 @@ function shell(title, body, actions = '', side = '') {
   on('settings', settings)
   on('library', library)
   on('resources', resources)
-  on('new', () => create())
+  on('importProject', () => {
+    source = 'SDC'
+    create()
+  })
+  on('new', () => {
+    source = 'Brief'
+    create()
+  })
   on('refresh', async () => {
     await refresh()
     library()
@@ -715,6 +723,7 @@ function library() {
  <section class="panel stack">${scan?.incomplete ? '<p class="notice error">Some project files could not be read. Check file sizes and permissions.</p>' : ''}<div class="row">${themeChoice()}${input('search', 'Component name', '', 'placeholder="Search components"')}${select('filter', 'Provider', [['', 'All providers'], ...Array.from(new Set(all.map((x) => x.source)), (s) => [s, s])], '')}</div>
  <div id="results"></div></section>`,
     button('tryPage', 'Canvas pages', 'outline', 'panels-top-left') +
+      button('importProject', 'Import component', 'outline', 'file-code') +
       button('new', 'Add component', 'primary', 'plus'),
   )
   wireTheme()
@@ -857,17 +866,45 @@ function create() {
     Screenshot: 'Instructions for the vision model',
     Figma: 'Figma selection URL or node JSON',
   }[source]
-  shell(
-    'Create component',
-    `<div class="tabs">${modes.map((s) => button('mode' + s, s, source === s ? 'active' : '')).join('')}</div>
+  const importing = ['SDC', 'HTML', 'Twig'].includes(source)
+  const sourceForm =
+    source === 'SDC'
+      ? ''
+      : area('brief', label, p.briefs?.[source] || '', 8, 'code') +
+        (scan?.themes.length
+          ? '<label><input type="checkbox" id="customCss"> Include component CSS from this source</label>'
+          : '')
+  const tabs = `<div class="tabs">${modes.map((s) => button('mode' + s, s, source === s ? 'active' : '')).join('')}</div>`
+  let getFiles
+  if (importing) {
+    shell(
+      'Import component',
+      tabs +
+        importPanel({
+          kind: source,
+          esc,
+          icon,
+          button,
+          sourceForm,
+          theme: themeChoice(),
+          input,
+        }),
+      '',
+      `<div id="inspect" aria-live="polite"><h3>Editable fields</h3><p>${source === 'SDC' ? 'Select the manifest and Twig template' : 'Paste your source'} to review the field names, types and required values.</p></div><hr><h3>Local draft</h3><p>Review and edit a copy. Importing leaves your source files unchanged.</p>`,
+    )
+    getFiles = bindImport({ kind: source, $, on, esc, open: addDraft })
+  } else
+    shell(
+      'Create component',
+      `${tabs}
  <section class="panel stack">${themeChoice()}${scan?.themes.length && source !== 'SDC' ? '<label><input type="checkbox" id="customCss"> Include additional component CSS from this source</label>' : ''}${input('name', 'Component name (optional)', '', 'placeholder="Event spotlight"')}
- ${source === 'SDC' ? input('sdc', 'Select a .component.yml, .twig and optional .css together', '', 'type="file" multiple accept=".yml,.twig,.css"') : area('brief', label, p.briefs?.[source] || '', 8, source === 'HTML' || source === 'Twig' ? 'code' : '')}
+ ${area('brief', label, p.briefs?.[source] || '', 8, source === 'HTML' || source === 'Twig' ? 'code' : '')}
  ${source === 'Screenshot' ? input('image', 'Reference image', '', 'type="file" accept="image/png,image/jpeg,image/webp"') : ''}
  <div class="notice">${source === 'Brief' && (!db.provider || db.provider === 'offline') ? 'Offline templates recognize common patterns such as event, pricing, profile and hero. Try “Dark event card with date, location and a green button”.' : source === 'Figma' ? 'Imports text, basic fills and layout. URLs use the Figma API. Images and effects are omitted.' : source === 'Screenshot' ? 'Select a vision model in Settings. The image and instructions will be sent to that provider.' : source === 'Brief' ? 'This brief will be sent to ' + esc(providerLabel()) + '.' : 'Imported source stays local. Check any Drupal-specific filters in the original theme.'}</div>
  <div class="row">${button('generate', 'Create draft', 'primary', 'sparkles')}${button('back', 'Cancel')}</div><p class="error" id="problem"></p></section>`,
-    '',
-    `<h3>Generation</h3><p>${esc(providerLabel())}</p>${button('configure', 'Provider settings', 'outline')}<hr><h3>Draft workflow</h3><p>Review the inputs and preview. Export creates a new component and preserves existing files.</p>`,
-  )
+      '',
+      `<h3>Generation</h3><p>${esc(providerLabel())}</p>${button('configure', 'Provider settings', 'outline')}<hr><h3>Draft workflow</h3><p>Review the inputs and preview. Export creates a new component and preserves existing files.</p>`,
+    )
   modes.forEach((s) =>
     on('mode' + s, () => {
       source = s
@@ -882,6 +919,7 @@ function create() {
     save()
   })
   on('generate', async () => {
+    const origin = $('generate')
     const current = p,
       kind = source,
       text = $('brief')?.value.trim() || '',
@@ -893,21 +931,7 @@ function create() {
       let c
       $('problem').textContent = 'Creating draft…'
       if (kind === 'SDC') {
-        const files = Array.from($('sdc').files)
-        const yaml = files.find((f) => f.name.endsWith('.component.yml'))
-        const slug = yaml?.name.slice(0, -14),
-          twig = files.find((f) => f.name === slug + '.twig'),
-          css = files.find((f) => f.name === slug + '.css')
-        if (!yaml || !twig || files.some((f) => f.size > 1048576))
-          throw Error('Select matching YAML and Twig files up to 1 MB each.')
-        const raw = await yaml.text()
-        c = {
-          name: parse(raw)?.name || slug,
-          slug,
-          yaml: raw,
-          twig: await twig.text(),
-          css: css ? await css.text() : '',
-        }
+        c = await readBundle(getFiles())
       } else if (kind === 'Figma')
         c = fromFigma(
           text.startsWith('https://')
@@ -932,7 +956,13 @@ function create() {
           image,
         )
       } else c = offline ? generate(text) : await ai(text)
-      if (view !== 'Create' || p !== current || kind !== source) return
+      if (
+        !origin.isConnected ||
+        view !== 'Create' ||
+        p !== current ||
+        kind !== source
+      )
+        return
       if (name) {
         c.name = name
         c.slug =
@@ -950,7 +980,8 @@ function create() {
       }
       addDraft(c)
     } catch (e) {
-      if ($('problem')) $('problem').textContent = describe(e)
+      if (origin.isConnected && $('problem'))
+        $('problem').textContent = describe(e)
     }
   })
 }
@@ -1072,6 +1103,18 @@ function edit(c, section = 'Inputs') {
       .map((f, i) => {
         const val = value(f),
           title = esc(f.title) + (f.required ? ' *' : '')
+        if (f.choices.length)
+          return select(
+            'field' + i,
+            title,
+            [
+              ...new Set([
+                ...(val !== '' && !f.choices.includes(val) ? [val] : []),
+                ...f.choices,
+              ]),
+            ].map((v) => [v, v]),
+            val,
+          )
         if (f.type === 'boolean')
           return select(
             'field' + i,

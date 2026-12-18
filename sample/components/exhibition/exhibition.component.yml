@@ -1,0 +1,31 @@
+name: Exhibition listing
+status: stable
+props:
+  type: object
+  required: [gallery, title]
+  properties:
+    gallery:
+      title: Museum
+      type: string
+      examples: ["Kunsthalle"]
+    title:
+      title: Exhibition title
+      type: string
+      examples: ["Form & Fold"]
+    dates:
+      title: Dates
+      type: string
+      examples: ["14 Mar – 26 Jun"]
+    room:
+      title: Gallery number
+      type: integer
+      examples: [2]
+    artist:
+      title: Artist
+      type: string
+      examples: ["Mina Vogel"]
+    admission:
+      title: Admission
+      type: string
+      enum: ["Free entry","Ticket required","Members only"]
+      examples: ["Free entry"]

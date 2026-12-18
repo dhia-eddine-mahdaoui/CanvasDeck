@@ -249,14 +249,43 @@ async function run(reopen) {
     ]) {
       await click('new')
       await click('mode' + mode)
-      if (mode === 'SDC')
+      if (mode === 'SDC') {
+        await page.frameLocator('#mini0').getByText('Night Crossing').waitFor()
+        await page.setInputFiles('#sdc', join(component, 'alert.component.yml'))
+        await page
+          .locator('#problem')
+          .getByText(/alert\.twig/)
+          .waitFor()
+        assert(await page.isDisabled('#generate'))
         await page.setInputFiles(
           '#sdc',
           ['alert.component.yml', 'alert.twig', 'alert.css'].map((f) =>
             join(component, f),
           ),
         )
-      else await fill('brief', text)
+        await page
+          .locator('#inspect')
+          .getByText('Message', { exact: true })
+          .waitFor()
+        await page.evaluate(() => {
+          const transfer = new DataTransfer()
+          for (const file of document.querySelector('#sdc').files)
+            transfer.items.add(file)
+          document.querySelector('#sdc').value = ''
+          document
+            .querySelector('#fileTarget')
+            .dispatchEvent(
+              new DragEvent('drop', {
+                dataTransfer: transfer,
+                cancelable: true,
+              }),
+            )
+        })
+        await page
+          .locator('#inspect')
+          .getByText('message', { exact: true })
+          .waitFor()
+      } else await fill('brief', text)
       await click('generate')
       await preview.getByText(expected).waitFor()
       await click('back')
